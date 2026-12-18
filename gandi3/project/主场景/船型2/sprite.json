@@ -1,0 +1,19 @@
+{
+  "id": "0vZ{llwX6QV4Pn@Jw04[",
+  "name": "船型2",
+  "isStage": false,
+  "x": 0,
+  "y": 48,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "93358113-400e-4c02-b523-d3fccb38fa0d": {
+    "id": "93358113-400e-4c02-b523-d3fccb38fa0d",
+    "name": "种类",
+    "type": "",
+    "value": "河灯",
+    "isCloud": false
+  },
+  "66f5446a-1015-4cdc-89c6-81db3ce4e7b6": {
+    "id": "66f5446a-1015-4cdc-89c6-81db3ce4e7b6",
+    "name": "已收",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  },
+  "88f7b3f6-3f84-439a-9aa2-3b114404c99a": {
+    "id": "88f7b3f6-3f84-439a-9aa2-3b114404c99a",
+    "name": "编号",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  },
+  "64f1ea7f-af58-46ef-b448-884afb4efae1": {
+    "id": "64f1ea7f-af58-46ef-b448-884afb4efae1",
+    "name": "起点y",
+    "type": "",
+    "value": 300,
+    "isCloud": false
+  }
+}

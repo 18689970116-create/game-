@@ -1,0 +1,19 @@
+{
+  "id": "yWP(5axK?dgwSkz!ug[x",
+  "name": "商品4",
+  "isStage": false,
+  "x": 0,
+  "y": -90,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

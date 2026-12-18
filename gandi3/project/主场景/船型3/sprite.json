@@ -1,0 +1,19 @@
+{
+  "id": "U!gHSq[ZP2Z,j24?:4.W",
+  "name": "船型3",
+  "isStage": false,
+  "x": 0,
+  "y": -44,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "$fields": {
+    "on": {
+      "type": "boolean",
+      "default": true
+    },
+    "name": {
+      "type": "string",
+      "default": ""
+    },
+    "anchor": {
+      "type": "string",
+      "default": ""
+    },
+    "dx": {
+      "type": "number",
+      "default": 0,
+      "note": "offset from the anchor, y down"
+    },
+    "dy": {
+      "type": "number",
+      "default": 0
+    },
+    "type": {
+      "type": "string",
+      "default": "point",
+      "note": "point | spot"
+    },
+    "color": {
+      "type": "string",
+      "default": "#ffc27a",
+      "note": "#rrggbb"
+    },
+    "intensity": {
+      "type": "number",
+      "default": 140,
+      "note": "percent: 100 = as bright as white ambient light"
+    },
+    "radius": {
+      "type": "number",
+      "default": 200,
+      "note": "reach in stage units, scaled by the sprite size"
+    },
+    "falloff": {
+      "type": "number",
+      "default": 1,
+      "note": "0 even … 4 focused"
+    },
+    "halo": {
+      "type": "number",
+      "default": 60,
+      "note": "percent: glow in the air"
+    },
+    "height": {
+      "type": "number",
+      "default": 80,
+      "note": "side view: distance from the back wall; top-down / oblique: above the ground"
+    },
+    "shadows": {
+      "type": "boolean",
+      "default": true
+    },
+    "shadowSoftness": {
+      "type": "number",
+      "default": 100,
+      "note": "percent"
+    },
+    "direction": {
+      "type": "number",
+      "default": 0,
+      "note": "spot: degrees relative to the sprite direction"
+    },
+    "angle": {
+      "type": "number",
+      "default": 50
+    },
+    "softness": {
+      "type": "number",
+      "default": 12
+    },
+    "flicker": {
+      "type": "string",
+      "default": "none",
+      "note": "none | fire | breathe | pulse"
+    },
+    "flickerSpeed": {
+      "type": "number",
+      "default": 100,
+      "note": "percent"
+    },
+    "flickerAmount": {
+      "type": "number",
+      "default": 100,
+      "note": "percent, 0 = steady"
+    },
+    "whenHidden": {
+      "type": "string",
+      "default": "off",
+      "note": "off | keep"
+    }
+  },
+  "value": [
+    {
+      "name": "波光",
+      "color": "#7fd8ff",
+      "intensity": 90,
+      "radius": 90,
+      "halo": 80,
+      "shadows": false,
+      "id": "6igibf3"
+    }
+  ]
+}

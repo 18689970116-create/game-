@@ -1,0 +1,16 @@
+{
+  "bbe56437-6f36-4082-9350-243cd0319af7": {
+    "id": "bbe56437-6f36-4082-9350-243cd0319af7",
+    "name": "我的号",
+    "type": "",
+    "value": 1,
+    "isCloud": false
+  },
+  "43e36fc4-ecc4-45c4-bfed-5934b78579ec": {
+    "id": "43e36fc4-ecc4-45c4-bfed-5934b78579ec",
+    "name": "心号",
+    "type": "",
+    "value": 1,
+    "isCloud": false
+  }
+}
