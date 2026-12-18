@@ -34,6 +34,15 @@ let fieldX=0, fieldY=0, fieldS=1;
 let uiPad={left:0,right:0,top:0,bottom:0};
 const cv=document.getElementById('c'); let ctx=cv.getContext('2d',{alpha:false,desynchronized:true}); const mainCtx=ctx;
 const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif';
+const GAME_VERSION='1.2.0';
+const RELEASE_NOTES=[
+  '河路加长为八段：青溪夜航、落星滩、灯市渡、芦花荡、石梁峡、争流渡、雾锁江、灯会前。普通难度把开场、抉择和停靠走完，大约半小时。',
+  '每一段的景物、障碍和争流船都不一样。剧情顺着这些河段往下接，结局仍看你一路的选择。',
+  '抉择仍在固定地点出现。船会慢慢停到速度为零，四周没有敌人和障碍。开始减速的距离比上一版短。',
+  '竹篙会慢慢攒回水波。带上船的道具不会在开局被扣掉。同一趟里，后面的灯市和船厂都能再靠。',
+  '雾中近路、贴岸和稳妥航道只影响接下来的一段，不再把整条河都改掉。',
+  '航程会自动记在这台浏览器里。中途离开之后，菜单里可以继续。',
+];
 
 let detectedRatio=16/9, detectedSource='screen';
 function landscapeRatio(w,h){
@@ -376,7 +385,25 @@ const Sound={
 
 /* ---------------- 状态 ---------------- */
 const RIVER_L=250,RIVER_R=710,LANES=[325,480,635];
-const GOAL=1500;
+const GOAL=30000;
+const WORLD_PER_M=10;
+/** Eight stretches. `from` is meters from the dock. */
+const STAGES=[
+  {id:'qingxi', name:'青溪夜航', from:0,     zone:'reed',    gap:1.18, single:0.72, kinds:['rock'], rival:0.16, lanterns:2},
+  {id:'luoxing',name:'落星滩',   from:3750,  zone:'willow',  gap:1.02, single:0.48, kinds:['rock','log'], rival:0.26, lanterns:2},
+  {id:'dukou',  name:'灯市渡',   from:7500,  zone:'village', gap:1.22, single:0.62, kinds:['rock'], rival:0.18, lanterns:4},
+  {id:'luhua',  name:'芦花荡',   from:11250, zone:'marsh',   gap:0.96, single:0.40, kinds:['log','whirl'], rival:0.22, lanterns:2},
+  {id:'shiliang',name:'石梁峡',  from:15000, zone:'hills',   gap:0.90, single:0.34, kinds:['rock','log'], rival:0.28, lanterns:2},
+  {id:'zhengliu',name:'争流渡',  from:18750, zone:'rapids',  gap:0.82, single:0.26, kinds:['rock','log','whirl'], rival:0.38, lanterns:2},
+  {id:'wusuo',  name:'雾锁江',   from:22500, zone:'fog',     gap:0.94, single:0.38, kinds:['whirl','log'], rival:0.20, lanterns:2},
+  {id:'denghui',name:'灯会前',   from:26250, zone:'landing', gap:1.12, single:0.66, kinds:['rock'], rival:0.22, lanterns:4},
+];
+function stageIndex(dist){
+  let i=0;
+  for(let k=0;k<STAGES.length;k++){ if(dist>=STAGES[k].from) i=k; }
+  return i;
+}
+function stageAt(dist){ return STAGES[stageIndex(dist||0)]; }
 const PLAY_W=REF_W, PLAY_H=REF_H;
 let state='menu';
 let best=0; try{best=parseInt(localStorage.getItem('yuexia_best')||'0',10)||0;}catch(e){}
@@ -493,37 +520,40 @@ function newGame(){
     spawnT:0.8, boatSpawn:1.2, folkSpawn:0.6, pickupSpawn:4.2, bob:0, moonPearl:false, bgScroll:0, over:false, overT:0, t:0, node:0, hitsSaid:0, recoil:0, hitFlash:0, collectPulse:0, waves:0, rivalDown:0,
     boatLevel:meta.boatLevel|0, runSlots:slotCount(), runCarry:[], usedItems:[],
     atk:1, weapon:'竹篙', nearStop:null, stopsDone:{}, inCombat:false,
-    choices:[null,null,null], choiceIdx:-1, choiceStage:'', choiceT:0, choiceGrace:0, choiceCgT:0, choiceApproach:-1, speedBlend:1, mist:0, flags:{}, nearPickup:null };
+    choices:CHOICES.map(function(){ return null; }), choiceIdx:-1, choiceStage:'', choiceT:0, choiceGrace:0, choiceCgT:0, choiceApproach:-1, speedBlend:1, mist:0, flags:{}, nearPickup:null,
+    routeMod:null, ambushI:0, pendingAmbush:null, stageIdx:0, waveAcc:0 };
 }
 
 /* ---------------- 生成 ---------------- */
 function spawnRow(){
+  const st=stageAt(g.dist);
   const d=g.dist/GOAL;
   const r=Math.random();
-  const types=[];
-  const cs0=cycleScale(); const blockCount = r< (D().singleP*cs0.singleP/0.45)-d*0.15 ? 1 : 2;
+  const cs0=cycleScale();
+  const singleP=Math.max(0.12, Math.min(0.86, (st.single!=null?st.single:0.45)*(D().singleP/0.45)*(cs0.singleP/0.45)));
+  const blockCount = r<singleP ? 1 : 2;
   const order=[0,1,2].sort(()=>Math.random()-0.5);
   const blocked=order.slice(0,blockCount);
   const free=order.slice(blockCount);
-  const obstacleKinds = ['rock'];
-  if(d>Math.max(0.02,D().logAt-cs0.logEarly)) obstacleKinds.push('log');
-  if(d>Math.max(0.04,D().whirlAt-cs0.whirlEarly)) obstacleKinds.push('whirl');
+  const obstacleKinds=(st.kinds&&st.kinds.length)?st.kinds.slice():['rock'];
+  if(obstacleKinds.indexOf('log')<0 && d>Math.max(0.02,D().logAt-cs0.logEarly)) obstacleKinds.push('log');
+  if(obstacleKinds.indexOf('whirl')<0 && d>Math.max(0.04,D().whirlAt-cs0.whirlEarly)) obstacleKinds.push('whirl');
   for(const l of blocked){
     const k=obstacleKinds[Math.floor(Math.random()*obstacleKinds.length)];
     g.objs.push({type:k,lane:l,x:LANES[l],y:-60,rot:Math.random()*6.28,drift:k==='log'?(Math.random()<0.5?-1:1):0,phase:Math.random()*6.28,hit:false});
   }
   const roll=Math.random();
-  if(roll<0.08 && d>0.05){
+  if(roll<0.08 && d>0.04 && free.length){
     const l=free[0]; g.objs.push({type:'pearl',lane:l,x:LANES[l],y:-170,phase:Math.random()*6.28});
-  } else if(roll<0.15){
+  } else if(roll<0.15 && free.length){
     const l=free[0]; g.objs.push({type:'lotus',lane:l,x:LANES[l],y:-170,phase:Math.random()*6.28});
-  } else if(roll<0.2 && d>0.1){
+  } else if(roll<0.2 && d>0.08 && free.length){
     const l=free[0]; g.objs.push({type:'shield',lane:l,x:LANES[l],y:-170,phase:Math.random()*6.28});
   }
-  const nL = Math.random()<0.35?2:3;
+  const nL = st.lanterns || (Math.random()<0.35?2:3);
   for(let i=0;i<nL;i++){
     const l=free[Math.floor(Math.random()*free.length)];
-    const gold=Math.random()<0.1;
+    const gold=Math.random()<((st.zone==='landing'||st.zone==='village')?0.16:0.1);
     g.objs.push({type:gold?'gold':'lantern',lane:l,x:LANES[l]+(free.length>1&&Math.random()<0.4?(Math.random()-0.5)*30:0),y:-140-i*55,phase:Math.random()*6.28});
   }
 }
@@ -542,8 +572,21 @@ function laneFreeAt(lane,y,span){
   }
   return true;
 }
+function spawnRivalGroup(n){
+  const rs=rivalStats();
+  for(let i=0;i<n;i++){
+    const lane=i%3;
+    g.boats.push({
+      type:'rival', lane, x:LANES[lane], y:-70-i*86,
+      phase:Math.random()*6.28, speed:0.72, bob:Math.random()*6,
+      hp:rs.hp, maxHp:rs.hp, touch:rs.touch, gone:false, bump:false
+    });
+  }
+}
 function spawnRiverBoat(){
-  const rivalChance=0.28+Math.min(0.25,cycleRank()*0.04);
+  const st=stageAt(g.dist);
+  let rivalChance=(st.rival!=null?st.rival:0.28)+Math.min(0.12,cycleRank()*0.03);
+  if(g.routeMod && g.dist<g.routeMod.until && g.routeMod.rival!=null) rivalChance=g.routeMod.rival;
   const rival=Math.random()<rivalChance;
   const order=[0,1,2].filter(l=>l!==g.lane).sort(()=>Math.random()-0.5);
   let lane=order[0];
@@ -640,15 +683,18 @@ function tryPickup(){
   const p=nearestPickup();
   if(!p) return;
   noteTutorial('pickup');
-  if(g.runCarry.length >= g.runSlots){
+  if((meta.carry||[]).length >= slotCount()){
     meta.inv[p.id]=(meta.inv[p.id]|0)+1; p.got=true; saveMeta();
     floatText(p.x,p.y-30,'收入囊中（槽位已满）','#ffd60a',14);
     Sound.click(); return;
   }
   p.got=true;
   meta.inv[p.id]=(meta.inv[p.id]|0)+1;
-  g.runCarry.push(p.id);
-  if(p.id==='wave') g.waves+=2;
+  meta.carry.push(p.id);
+  g.runCarry=meta.carry.slice();
+  g.usedItems=g.runCarry.slice();
+  g.runSlots=slotCount();
+  if(p.id==='wave') g.waves=Math.min(waveCap(), (g.waves|0)+2);
   else if(p.id==='shield') g.shield=true;
   else if(p.id==='slow') g.slow=Math.max(g.slow, Math.round(4*cycleScale().itemDur));
   else if(p.id==='magnet') g.magnet=Math.max(g.magnet, Math.round(5*cycleScale().itemDur));
@@ -663,7 +709,8 @@ function tryPickup(){
 function activeStop(){
   if(!g) return null;
   for(const s of RIVER_STOPS){
-    if(g.stopsDone && g.stopsDone[s.type]) continue;
+    const sid=s.id||s.type;
+    if(g.stopsDone && g.stopsDone[sid]) continue;
     if(Math.abs(g.dist - s.d) < 55) return s;
   }
   return null;
@@ -675,23 +722,61 @@ function tryEnterStop(){
   Sound.init();
   banner=null;
   noteTutorial('dockinfo');
-  stopCg={type:s.type, name:s.name, t:0, phase:'play', done:false};
+  stopCg={type:s.type, id:s.id||s.type, name:s.name, t:0, phase:'play', done:false};
   state='stopCg'; Sound.click();
 }
 function finishStopCg(){
   if(!stopCg) return;
   _stopCgSnap=null; _stopCgKey='';
   const t=stopCg.type;
+  const sid=stopCg.id||t;
   uiReturn='playing';
-  g.stopsDone=g.stopsDone||{}; g.stopsDone[t]=true;
+  g.stopsDone=g.stopsDone||{}; g.stopsDone[sid]=true;
   stopCg=null;
   if(t==='shop') state='shop';
   else if(t==='yard') state='yard';
   else state='playing';
 }
+function carriedWaveCount(){
+  const src=(g&&g.runCarry&&g.runCarry.length)?g.runCarry:(meta.carry||[]);
+  let n=0;
+  for(const id of src) if(id==='wave') n++;
+  return n;
+}
+function waveCap(){ return 3+carriedWaveCount()*2; }
+function applyCarryItem(id){
+  if(!g||!SHOP_IDS_SAFE(id)) return;
+  if(id==='wave') g.waves=Math.min(waveCap(), (g.waves|0)+2);
+  else if(id==='shield') g.shield=true;
+  else if(id==='slow') g.slow=Math.max(g.slow||0, Math.round(4*cycleScale().itemDur));
+  else if(id==='magnet') g.magnet=Math.max(g.magnet||0, Math.round(5*cycleScale().itemDur));
+  else if(id==='charm'){ g.maxHearts=(g.maxHearts|0)+1; g.hearts=(g.hearts|0)+1; }
+}
+function syncRunLoadout(){
+  if(!g) return;
+  const want=(meta.carry||[]).filter(SHOP_IDS_SAFE).slice(0, slotCount());
+  const left=(g.runCarry||[]).slice();
+  for(const id of want){
+    const i=left.indexOf(id);
+    if(i>=0) left.splice(i,1);
+    else applyCarryItem(id);
+  }
+  g.runCarry=want.slice();
+  g.usedItems=want.slice();
+  g.runSlots=slotCount();
+  g.boatLevel=meta.boatLevel|0;
+  g.atk=playerAtk();
+  g.weapon=weaponName();
+}
 function leaveStopUI(){
   Sound.click();
-  if(uiReturn==='playing' && g){ state='playing'; g.inv=Math.max(g.inv,1.2); g.choiceGrace=1.2; }
+  if(uiReturn==='playing' && g){
+    syncRunLoadout();
+    state='playing';
+    g.inv=Math.max(g.inv,1.2);
+    g.choiceGrace=1.2;
+    saveRun();
+  }
   else state='menu';
   uiReturn='menu';
 }
@@ -759,18 +844,29 @@ const STORY_OPEN=[
   {who:'爷爷', text:'帮主的儿子叫阿川。他小时候跟你一块玩过。后来他爹要他夺水道，他便把桨当成了刀。你奶奶走的那年，我怕你再撞上他们，就再也没敢把灯送出去。'},
   {who:'阿宁', text:'那今年，我替奶奶把团圆灯送去。不是去逞强——是告诉灯会，青溪的灯，仍愿为人照路。'},
   {who:'爷爷', text:'路上若遇见红篷争流船，别硬拼。你只有一支竹篙，攻得弱，但守得住心。慢一点，也要稳。'},
+  {who:'爷爷', text:'这一路不短。出了青溪是落星滩，再往下有灯市、芦花荡、石梁、争流渡和雾江，最后才是灯会。'},
   {who:'旁白', text:'阿宁点亮船头的灯笼，解缆下水。下游灯会为团圆而开；上游争流为水道而来——而阿川，曾是阿宁的发小。'},
 ];
 const STORY_NODES=[
-  {d:60,  who:'旁白', text:'河灯一盏盏漂来。镇上规矩：收起别人的心愿，就要把它们一并送到灯会——灯会因此才年年开。'},
-  {d:280, who:'摆渡阿婆', text:'前面落星滩有红篷船。那是急流帮的争流船。他们不恨你，他们恨的是「谁先到灯会，谁就占住主航道」。'},
-  {d:420, who:'旁白', text:'河岸亮起灯市与船厂的灯。阿宁可以靠岸补给，也可以不停。争流船不会进这些港——他们只认水道。'},
-  {d:560, who:'阿宁', text:'阿川……若真是你，我会把灯送到。不是赢你，是把奶奶没走完的那一程走完。'},
-  {d:700, who:'旁白', text:'船舱里的团圆灯轻轻一跳。奶奶做过引灯人：灯会要亮，是因怕有人在夜里找不到回家的路。'},
-  {d:880, who:'守桥人', text:'急流帮每年都会来抢桥下的水道。你若击退他们，灯钱会换来修理与桨力——可别忘了，对方也有人等着回家。'},
-  {d:1100,who:'旁白', text:'雾里隐约有人喊「让开」。那声音像极了小时候跟阿宁抢竹蜻蜓的阿川——如今他成了争流船头的人。'},
-  {d:1280,who:'阿宁', text:'奶奶，灯会快到了。若阿川来拦，我会打，也会停。灯要送到，人也要能回头。'},
-  {d:1420,who:'旁白', text:'两岸灯火密成一片。灯会开着，是为团圆；争流拦着，是为水道。阿宁握紧竹篙，把船头对准最亮的光。'},
+  {d:80, who:'旁白', text:'河灯一盏盏漂来。镇上规矩：收起别人的心愿，就要把它们一并送到灯会。'},
+  {d:420, who:'爷爷', text:'青溪这一段水还软。过了落星滩，红篷就会多起来。桨要稳，灯也要稳。'},
+  {d:980, who:'阿宁', text:'奶奶的团圆灯在舱里。这一路我替她走，也替那些没说完的话走。'},
+  {d:1400, who:'摆渡阿婆', text:'前面落星滩有红篷船。急流帮不恨你，他们恨的是谁先占住主航道。'},
+  {d:2500, who:'旁白', text:'岸上亮起青溪灯市。可以靠岸买东西，也可以不停。争流船不进这些港。'},
+  {d:4100, who:'阿宁', text:'阿川若真在前面，我会见他。不是为了赢，是把话送到。'},
+  {d:4900, who:'渔妇', text:'别只顾着自己的灯。滩上还有别家的船，红篷来的时候，他们跑不快。'},
+  {d:6600, who:'旁白', text:'灯市渡的灯一串串挂到河边。船厂的锤声从上游断断续续地传来。'},
+  {d:8000, who:'阿宁', text:'这些河灯不是我的。我收着，是要替人送到灯会。'},
+  {d:10800, who:'旁白', text:'芦花荡里水声变轻了。雾贴着水面走，桨要稳，心也要稳。'},
+  {d:12400, who:'船家', text:'再往前河道会分叉。雾里近，岸边慢，主航道亮。你自己看。'},
+  {d:14600, who:'守桥人', text:'石梁下面每年都被抢。你若打退他们，灯钱够修船。可对面船上，也有人等着回家。'},
+  {d:16200, who:'阿宁', text:'桥上的风很硬。团圆灯跳了一下，火苗没有灭。'},
+  {d:18000, who:'旁白', text:'江面忽然变窄。红篷的灯像一排火星，贴着礁石过来。'},
+  {d:20400, who:'阿宁', text:'那声音还是像他。小时候抢竹蜻蜓，也是这么喊的。'},
+  {d:23200, who:'旁白', text:'雾把两岸都吞了。只剩船头一盏灯，照见很短的一段水。'},
+  {d:25650, who:'爷爷', text:'雾里若有人喊你的名字，先看那是不是灯。灯会为了照路，不是为了把人引进没底的水。'},
+  {d:26800, who:'阿宁', text:'灯会快到了。这一路的选择都还在。灯要挂上去，人也要能回头。'},
+  {d:28800, who:'旁白', text:'两岸灯火密成一片。阿宁把船头对准最亮的地方。'},
 ];
 const STORY_HIT=[
   '船身一震，灯笼晃了晃——还好，火苗没有灭。',
@@ -823,7 +919,7 @@ const TUTORIAL_STEPS=[
   {id:'attack', who:'爷爷', text:'按 F，或点鼠标左键，或点「水波」发射。水波会自动索敌，护住船舱里的团圆灯。', hint:'F / J、鼠标左键，或点水波', need:'attack'},
   {id:'pickup', who:'爷爷', text:'河里漂来的心意，要靠近后按 E 或点「拾取」——撞上去可不会自己进舱。', hint:'靠近后按 E 或点「拾取」', need:'pickup'},
   {id:'dock', who:'爷爷', text:'经过灯市、船厂会减速。按 E，或点「进灯市」「进船厂」靠岸。暂停在左上角，P 或 Esc 也行。', hint:'E 或点靠岸 · 左上角暂停', need:'dockinfo'},
-  {id:'choice', who:'爷爷', text:'途中会有三次抉择。点一个选项，或按 1 2 3，选完才能继续赶路。', hint:'点选项，或按 1 2 3', need:'choiceinfo'},
+  {id:'choice', who:'爷爷', text:'途中会有好几次抉择，都在固定的地方。点一个选项，或按 1 2 3，选完才能继续赶路。', hint:'点选项，或按 1 2 3', need:'choiceinfo'},
 ];
 function beginTutorial(gref){
   gref.tut={active:true, step:0, done:{}, t:0, startLane:gref.lane, spawnPickup:false};
@@ -914,25 +1010,49 @@ function drawTutorial(){
 
 /* ---------------- 途中抉择 ---------------- */
 /** Fixed story-choice landmarks (meters along the river). Same every run. */
-const CHOICE_DISTS=[320, 750, 1150];
+const CHOICE_DISTS=[1700, 5600, 9400, 13200, 17000, 21400, 27600];
 const CHOICES=[
-  {d:CHOICE_DISTS[0], who:'同路船家', text:'「小兄弟——我的船桨断了，漂在芦苇边，求你搭把手！」',
+  {d:CHOICE_DISTS[0], axis:'help', actor:'boat', who:'同路船家', text:'「小兄弟——我的船桨断了，漂在芦苇边，求你搭把手！」',
    opts:[
      {key:'help', label:'停船相助', sub:'靠过去，帮他把船拖出芦苇'},
      {key:'tow',  label:'抛绳拖带', sub:'不靠岸，用绳把他拖一段'},
      {key:'pass', label:'继续赶路', sub:'灯会的时辰不等人'},
    ]},
-  {d:CHOICE_DISTS[1], who:'岸边小姑娘', text:'「哥哥，我的河灯被风吹灭了……能分我一盏吗？」',
+  {d:CHOICE_DISTS[1], axis:'shore', actor:'elder', who:'岸上渔妇', text:'「红篷就在滩口。孩子们还在岸边收灯，你要不要帮我喊他们上来？」',
+   opts:[
+     {key:'hide', label:'帮她收孩子', sub:'停一下，把岸边的人喊离水'},
+     {key:'warn', label:'提醒过往船', sub:'朝后面的灯舟高喊一声'},
+     {key:'hush', label:'压低声音赶路', sub:'喊声会把红篷引过来'},
+   ]},
+  {d:CHOICE_DISTS[2], axis:'give', actor:'child', who:'岸边小姑娘', text:'「哥哥，我的河灯被风吹灭了……能分我一盏吗？」',
    opts:[
      {key:'give',  label:'赠她一盏灯', sub:'从船舱里取出一盏河灯'},
      {key:'share', label:'分她半盏火', sub:'不送灯，只帮她把灯芯重新点着'},
      {key:'keep',  label:'留下河灯', sub:'这些灯，是替人保管的心愿'},
    ]},
-  {d:CHOICE_DISTS[2], who:'旁白', text:'前方河道分成三支：雾中近路、贴岸缓道，与灯火通明的主航道。',
+  {d:CHOICE_DISTS[3], axis:'route', actor:'fork', who:'旁白', text:'芦花荡尽头，河道分成三支：雾中近路、贴岸缓道，与灯火通明的主航道。',
    opts:[
-     {key:'mist',   label:'走雾中近路', sub:'更快，但雾里看不清'},
-     {key:'middle', label:'贴岸缓行', sub:'稍慢，岸灯可作向导'},
-     {key:'safe',   label:'走稳妥航道', sub:'最稳，却要多花些时辰'},
+     {key:'mist',   label:'走雾中近路', sub:'这一程更快，雾里却看不清'},
+     {key:'middle', label:'贴岸缓行', sub:'这一程稍慢，岸灯可作向导'},
+     {key:'safe',   label:'走稳妥航道', sub:'这一程更稳，也多花些时候'},
+   ]},
+  {d:CHOICE_DISTS[4], axis:'letter', actor:'elder', who:'守桥老人', text:'「小伙子，这封信是给急流帮那个阿川的。他娘让我交给肯停船的人。你带不带？」',
+   opts:[
+     {key:'carry',  label:'原封带上', sub:'不拆，替老人把信带到前面'},
+     {key:'read',   label:'拆开看看', sub:'想先知道阿川的家里说了什么'},
+     {key:'refuse', label:'摇头离开', sub:'灯会的事已经够多了'},
+   ]},
+  {d:CHOICE_DISTS[5], axis:'chuan', actor:'rival', who:'阿川', text:'「宁哥，把船让开。这水道今年归急流帮——不是我要跟你抢灯。」',
+   opts:[
+     {key:'talk',  label:'把话说开', sub:'停在他船头前，不先动手'},
+     {key:'fight', label:'篙子迎上去', sub:'他不让，你就把水道争开'},
+     {key:'slip',  label:'贴礁绕过去', sub:'不答话，从窄处溜下去'},
+   ]},
+  {d:CHOICE_DISTS[6], axis:'arrive', actor:'festival', who:'引灯人', text:'「灯会的架子空着最高那一格。你的团圆灯，想挂在哪里？」',
+   opts:[
+     {key:'high',  label:'挂上最高处', sub:'让整条河都看得见这一盏'},
+     {key:'beside', label:'分一格给同路', sub:'码头上还有别的灯要一起挂'},
+     {key:'quiet', label:'静静放上灯架', sub:'不张扬，把灯安安稳稳送到'},
    ]},
 ];
 const CHOICE_PANEL={x:100,y:168,w:760,h:320};
@@ -941,8 +1061,17 @@ function choiceBtnRect(i){
   return {x:CHOICE_PANEL.x+18+i*(bw+gap), y:CHOICE_PANEL.y+150, w:bw, h:100};
 }
 const RIVER_STOPS=[
-  {d:460, type:'shop', name:'河畔灯市', prompt:'靠岸进灯市', hint:'下船采购心意'},
-  {d:920, type:'yard', name:'临河船厂', prompt:'驶入船厂', hint:'把小舟开进船坞'},
+  {id:'shop-qingxi', d:3100, type:'shop', name:'青溪灯市', prompt:'靠岸进灯市', hint:'下船采购心意'},
+  {id:'yard-luoxing', d:7000, type:'yard', name:'落星船厂', prompt:'驶入船厂', hint:'把小舟开进船坞'},
+  {id:'shop-dukou', d:8600, type:'shop', name:'渡口灯市', prompt:'靠岸进灯市', hint:'灯市渡的摊子还亮着'},
+  {id:'yard-shiliang', d:15800, type:'yard', name:'石梁船厂', prompt:'驶入船厂', hint:'峡口的船坞可以修船'},
+  {id:'shop-wusan', d:24200, type:'shop', name:'雾散灯摊', prompt:'靠岸进灯市', hint:'雾薄的地方还有一档灯摊'},
+];
+const AMBUSHES=[
+  {d:4500, n:2, who:'旁白', text:'落星滩的水面上，两艘红篷船并排挡了过来。'},
+  {d:12000, n:2, who:'旁白', text:'芦花荡里忽然窜出争流船，桨声压过了虫鸣。'},
+  {d:19600, n:3, who:'阿川', text:'「挡我的人，今晚都得让开。」三艘红篷堵住了江面。'},
+  {d:25200, n:2, who:'旁白', text:'雾散开的地方，还有两艘争流船守着。'},
 ];
 /** 攻击力：开局竹篙 atk=1；船厂等级与水波符会缓慢加强 */
 function playerAtk(){
@@ -973,8 +1102,29 @@ function clearChoiceSurroundings(){
   g.projectiles=[];
   g.inCombat=false;
 }
-/** Distance (river meters) before a landmark to start easing speed to 0. */
-const CHOICE_SLOW_DIST=70;
+/** Meters before a landmark to ease speed to 0. The quiet stretch is longer than the brake. */
+const CHOICE_SLOW_DIST=28;
+const CHOICE_QUIET_DIST=72;
+function choiceQuietIndex(){
+  if(!g||!g.choices) return -1;
+  let best=-1, bestRemain=1e9;
+  for(let i=0;i<CHOICES.length;i++){
+    if(g.choices[i]!=null) continue;
+    const remain=CHOICES[i].d-g.dist;
+    if(remain<=CHOICE_QUIET_DIST && remain>-1 && remain<bestRemain){ best=i; bestRemain=remain; }
+  }
+  return best;
+}
+function setRouteMod(mod){
+  g.routeMod={
+    until:g.dist+(mod.forM||2200),
+    speed:mod.speed==null?1:mod.speed,
+    gap:mod.gap==null?1:mod.gap,
+    rival:mod.rival,
+    kind:mod.kind||''
+  };
+  g.mist=mod.kind==='mist'?1:0;
+}
 function smoothstep01(t){ t=Math.max(0, Math.min(1, t)); return t*t*(3-2*t); }
 function openChoice(i){
   // Called only after the boat has coasted to a stop at CHOICE_DISTS[i]
@@ -997,17 +1147,38 @@ function pickChoice(opt){
   const o=c.opts[opt]; if(!o) return;
   g.choices[i]=o.key; g.choiceStage='cg'; g.choiceT=0; g.choiceCgT=0;
   Sound.click();
+  const line=applyChoiceEffect(o);
+  saveMeta();
+  g.choiceResult={who:c.who==='旁白'?'阿宁':c.who, label:o.label, line, key:o.key};
+}
+function grantCoins(n){
+  meta.coins+=n; g.coinGain=(g.coinGain||0)+n;
+  return n;
+}
+function applyChoiceEffect(o){
+  g.flags=g.flags||{};
   let line='';
   if(o.key==='help'){
-    const gain=3; meta.coins+=gain; g.coinGain=(g.coinGain||0)+gain; g.flags.helped=true;
+    const gain=grantCoins(3); g.flags.helped=true;
     line='阿宁收了桨，把同路船家的小舟从芦苇里拖了出来。船家拱手：「多谢！灯会上见。」';
     floatText(g.x,g.y-80,'相助同路 +'+gain+' 灯钱','#ffd60a',16);
   } else if(o.key==='tow'){
-    const gain=2; meta.coins+=gain; g.coinGain=(g.coinGain||0)+gain; g.flags.towed=true; g.slow=Math.max(g.slow,2.5);
+    const gain=grantCoins(2); g.flags.towed=true;
     line='阿宁抛出麻绳，拖着对方的小舟往前带了一程。船家连声道谢，自己修好了桨。';
     floatText(g.x,g.y-80,'拖带同行 +'+gain+' 灯钱','#ffd60a',16);
   } else if(o.key==='pass'){
     line='阿宁咬了咬唇，没有回头。身后的呼喊渐渐被水声淹没了。';
+  } else if(o.key==='hide'){
+    const gain=grantCoins(2); g.flags.shore='hide';
+    line='阿宁把船靠在浅滩边，帮渔妇把孩子一个个喊上了岸。红篷的灯还在远处。';
+    floatText(g.x,g.y-80,'护住岸边 +'+gain+' 灯钱','#ffd60a',16);
+  } else if(o.key==='warn'){
+    const gain=grantCoins(1); g.flags.shore='warn';
+    line='阿宁举起船头的灯，朝后面的灯舟喊：「红篷就在滩口，靠岸！」好几艘船应声偏了过去。';
+    floatText(g.x,g.y-80,'提醒同路 +'+gain+' 灯钱','#ffd60a',16);
+  } else if(o.key==='hush'){
+    g.flags.shore='hush';
+    line='阿宁压低了灯，没有出声。岸上的呼喊被水声盖住，他的船先一步滑出了滩口。';
   } else if(o.key==='give'){
     if(g.lanterns>0) g.lanterns--;
     g.flags.gave=true;
@@ -1020,16 +1191,62 @@ function pickChoice(opt){
   } else if(o.key==='keep'){
     line='阿宁按住船舱里的河灯：「这些灯，我要一盏不少地送到灯会。」';
   } else if(o.key==='mist'){
-    g.mist=1; g.flags.mist=true;
-    line='小舟拐进雾中近路。四周白茫茫一片，只有船头的灯照着前方。';
+    g.flags.mist=true;
+    setRouteMod({forM:2200, speed:1.14, gap:0.88, rival:0.26, kind:'mist'});
+    line='小舟拐进雾中近路。这一程会快一些，四周却白茫茫的，只剩船头的灯。';
   } else if(o.key==='middle'){
-    g.flags.middle=true; g.slow=Math.max(g.slow,3);
-    line='阿宁贴着河岸缓缓行驶。岸边的灯一盏盏掠过，像有人在替他照路。';
+    g.flags.middle=true;
+    setRouteMod({forM:2200, speed:0.90, gap:1.22, rival:0.16, kind:'bank'});
+    line='阿宁贴着河岸走。这一程慢一点，岸边的灯一盏盏替他照着路。';
   } else if(o.key==='safe'){
-    line='阿宁顺着灯火，驶进了稳妥的主航道。两岸的灯一盏接一盏亮着。';
+    g.flags.safe=true;
+    setRouteMod({forM:2200, speed:0.92, gap:1.38, rival:0.14, kind:'safe'});
+    line='阿宁驶进灯火通明的主航道。这一程更稳，也要多花些时候。';
+  } else if(o.key==='carry'){
+    g.flags.letter='sealed'; grantCoins(1);
+    line='阿宁把信收进衣襟，没有拆。老人点点头：「到了石梁下游，你就会遇见他。」';
+    floatText(g.x,g.y-80,'收下书信','#ffd60a',16);
+  } else if(o.key==='read'){
+    g.flags.letter='read';
+    line='信很短。阿川的娘写道：别再替你爹堵水道了，灯会那天，回家吃饭。阿宁把信折好，还是带上了。';
+  } else if(o.key==='refuse'){
+    g.flags.letter='none';
+    line='阿宁摇摇头。老人把信收回袖里，没有再劝。桥下的水还在往灯会流。';
+  } else if(o.key==='talk'){
+    g.flags.chuan='talk';
+    const known=g.flags.letter==='sealed'||g.flags.letter==='read';
+    if(known){
+      grantCoins(4);
+      setRouteMod({forM:2000, speed:1, gap:1.35, rival:0.1, kind:'truce'});
+      line=g.flags.letter==='read'
+        ? '阿宁把信里的话告诉了阿川。阿川的桨停在半空，红篷船慢慢让开了主航道。'
+        : '阿宁把那封没拆的信递过去。阿川看完，没有再挡，只说：「灯你送。这话我听见了。」';
+      floatText(g.x,g.y-80,'水道让开 +4 灯钱','#ffd60a',16);
+    } else {
+      grantCoins(1);
+      setRouteMod({forM:1200, speed:1, gap:1.15, rival:0.18, kind:'truce'});
+      line='阿宁没有动手，只叫了他的名字。阿川愣了一下，到底还是把船偏开了半个航道。';
+      floatText(g.x,g.y-80,'说开半句','#ffd60a',16);
+    }
+  } else if(o.key==='fight'){
+    g.flags.chuan='fight';
+    g.pendingAmbush={d:g.dist+180, n:3, text:'阿川没有让。红篷从后面追了上来。'};
+    line='阿宁把竹篙横在船头。阿川的船先退了半尺，水道暂时开了——后面还有船。';
+  } else if(o.key==='slip'){
+    g.flags.chuan='slip';
+    setRouteMod({forM:1600, speed:1.06, gap:0.86, rival:0.36, kind:'slip'});
+    line='阿宁没有答话，贴着礁石溜了下去。红篷的喊声落在后面，窄处的水却更急。';
+  } else if(o.key==='high'){
+    g.flags.arrive='high';
+    line='阿宁点点头。最高那一格还空着，团圆灯就挂在那里。';
+  } else if(o.key==='beside'){
+    g.flags.arrive='beside';
+    line='阿宁说：「最高那一格留给同路的人。我的灯，挨着挂就好。」';
+  } else if(o.key==='quiet'){
+    g.flags.arrive='quiet';
+    line='阿宁没有挑位置。他把团圆灯安安稳稳放上灯架，火苗自己亮着。';
   }
-  saveMeta();
-  g.choiceResult={who:c.who==='旁白'?'阿宁':c.who, label:o.label, line, key:o.key};
+  return line;
 }
 function choiceResultText(){
   const i=g.choiceIdx, key=g.choices[i];
@@ -1053,27 +1270,38 @@ function closeChoice(){
   g.speedBlend=0;
   g.choiceApproach=-1;
   _choiceWorldSnap=null; _choiceAskKey='';
+  saveRun();
 }
 function drawChoiceActor(){
-  const i=g.choiceIdx;
+  const c=CHOICES[g.choiceIdx]||{};
+  const kind=c.actor||'fork';
+  // Below the left status card (ends ~y 200) and left of the choice panel (x 222).
+  const x=108, y=330;
   ctx.save();
-  if(i===0){
-    const x=180,y=150;
-    ctx.translate(x,y); ctx.rotate(-0.5);
-    ctx.fillStyle='#3a4558'; ctx.beginPath(); ctx.moveTo(0,-34); ctx.quadraticCurveTo(20,-12,16,18); ctx.quadraticCurveTo(0,28,-16,18); ctx.quadraticCurveTo(-20,-12,0,-34); ctx.fill();
-    ctx.fillStyle='#5a6a7e'; ctx.beginPath(); ctx.moveTo(0,-26); ctx.quadraticCurveTo(13,-10,11,13); ctx.quadraticCurveTo(0,21,-11,13); ctx.quadraticCurveTo(-13,-10,0,-26); ctx.fill();
-    glow(0,-16,20,'rgba(220,150,80,'); ctx.fillStyle='#d4583a'; roundRect(-6,-23,12,13,3); ctx.fill();
-  } else if(i===1){
-    const x=170,y=168;
+  if(kind==='boat'||kind==='rival'){
+    ctx.translate(x,y); ctx.rotate(kind==='rival'?0.15:-0.5);
+    ctx.fillStyle=kind==='rival'?'#4a3038':'#3a4558'; ctx.beginPath(); ctx.moveTo(0,-34); ctx.quadraticCurveTo(20,-12,16,18); ctx.quadraticCurveTo(0,28,-16,18); ctx.quadraticCurveTo(-20,-12,0,-34); ctx.fill();
+    ctx.fillStyle=kind==='rival'?'#6a4450':'#5a6a7e'; ctx.beginPath(); ctx.moveTo(0,-26); ctx.quadraticCurveTo(13,-10,11,13); ctx.quadraticCurveTo(0,21,-11,13); ctx.quadraticCurveTo(-13,-10,0,-26); ctx.fill();
+    glow(0,-16,20, kind==='rival'?'rgba(220,90,80,':'rgba(220,150,80,');
+    ctx.fillStyle=kind==='rival'?'#c45050':'#d4583a'; roundRect(-6,-23,12,13,3); ctx.fill();
+  } else if(kind==='child'){
     ctx.translate(x,y);
     ctx.fillStyle='#4a3a48'; roundRect(-8,-6,16,22,4); ctx.fill();
     ctx.fillStyle='#2c3444'; ctx.beginPath(); ctx.arc(0,-12,6.5,0,6.28); ctx.fill();
     ctx.strokeStyle='#4a3a48'; ctx.lineWidth=3.5; ctx.lineCap='round';
     ctx.beginPath(); ctx.moveTo(6,-2); ctx.lineTo(16,-12); ctx.stroke();
-    if(g.choices[1]==='give') drawLantern(20,-18,false,0.4);
+    if(g.choices[g.choiceIdx]==='give') drawLantern(20,-18,false,0.4);
     else { ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=1.2; roundRect(15,-24,10,12,3); ctx.stroke(); }
+  } else if(kind==='elder'){
+    ctx.translate(x,y);
+    ctx.fillStyle='#3a342c'; roundRect(-9,-4,18,26,4); ctx.fill();
+    ctx.fillStyle='#2c3444'; ctx.beginPath(); ctx.arc(0,-12,7,0,6.28); ctx.fill();
+    ctx.fillStyle='#d8c8a4'; roundRect(-2,-28,4,16,1); ctx.fill();
+    glow(8,-6,14,'rgba(232,180,90,');
+  } else if(kind==='festival'){
+    ctx.translate(x,y);
+    for(let k=0;k<3;k++) drawLantern(-28+k*28, 8-k*6, k===1, 0.42);
   } else {
-    const x=180,y=150;
     ctx.translate(x,y);
     const mg=ctx.createRadialGradient(0,0,4,0,0,60);
     mg.addColorStop(0,'rgba(210,220,235,0.35)'); mg.addColorStop(1,'rgba(210,220,235,0)');
@@ -1084,9 +1312,66 @@ function drawChoiceActor(){
   }
   ctx.restore();
 }
+function drawExtraChoiceCG(key,t){
+  const handled={hide:1,warn:1,hush:1,carry:1,read:1,refuse:1,talk:1,fight:1,slip:1,high:1,beside:1,quiet:1};
+  if(!handled[key]) return false;
+  const u=Math.min(1,(t||0)/2.5);
+  cgSky('#0a0f1e','#141a30','#1c1c30');
+  cgMoon(140,100,28);
+  cgHills(280,'#10162a',30);
+  cgWater(300,'#0f1f3c','#08101f',480);
+  if(key==='hide'||key==='warn'){
+    cgDock(520,400,360,16,80);
+    cgBoatSide(300,470,1,0.02);
+    cgPerson(320,456,1,'#2f4a5e','hold','straw');
+    cgPerson(560,392,0.8,'#4a3a48','wave');
+    cgPerson(610,398,0.62,'#3a4558','stand');
+  } else if(key==='hush'){
+    cgBoatSide(380+u*80,460,1.05,0.03);
+    cgPerson(390+u*80,446,1,'#2f4a5e','stand','straw');
+  } else if(key==='carry'||key==='read'){
+    cgBoatSide(340,468,1,0.02);
+    cgPerson(360,454,1,'#2f4a5e','hold','straw');
+    cgPerson(640,400,0.9,'#3a342c','stand');
+    ctx.fillStyle='#f3e6c8'; roundRect(470,424,28,18,2); ctx.fill();
+  } else if(key==='refuse'){
+    cgBoatSide(400+u*50,462,1,0.02);
+    cgPerson(700,408,0.85,'#3a342c','stand');
+  } else if(key==='talk'){
+    cgBoatSide(280,470,1,0);
+    cgBoatSide(560,468,1,0);
+    cgPerson(300,456,1,'#2f4a5e','hold','straw');
+    cgPerson(540,454,1,'#5a3038','stand');
+  } else if(key==='fight'){
+    cgBoatSide(330+u*16,468,1,0.08);
+    cgBoatSide(580-u*12,472,1,-0.08);
+    cgPerson(340+u*16,454,1,'#2f4a5e','hold','straw');
+  } else if(key==='slip'){
+    cgBoatSide(400+u*70,448,1,0.12);
+    ctx.fillStyle='#1c2838'; roundRect(650,430,90,36,6); ctx.fill();
+  } else if(key==='high'){
+    for(let i=0;i<5;i++) drawLantern(280+i*80, 320-(i===2?28:8), i===2, 0.48);
+    cgBoatSide(420,480,1,0);
+  } else if(key==='beside'){
+    cgDock(480,400,340,16,80);
+    cgBoatSide(360,472,1,0);
+    cgPerson(560,396,0.8,'#4a3a48','wave');
+    drawLantern(520,350,true,0.46);
+    drawLantern(600,360,false,0.4);
+  } else if(key==='quiet'){
+    cgDock(500,400,300,16,70);
+    cgBoatSide(390,470,1,0);
+    drawLantern(520,360,true,0.5);
+  }
+  drawCGLoadout(16);
+  const titles={hide:'帮她收孩子',warn:'提醒过往船',hush:'压低声音赶路',carry:'原封带上',read:'拆开看看',refuse:'摇头离开',talk:'把话说开',fight:'篙子迎上去',slip:'贴礁绕过去',high:'挂上最高处',beside:'分一格给同路',quiet:'静静放上灯架'};
+  drawCGTitle(titles[key]||'你的决定', '画面随你的选择即时变化');
+  return true;
+}
 function drawChoiceCGScene(){
   const key=(g.choiceResult&&g.choiceResult.key)||'';
   const t=g.choiceCgT||0;
+  if(drawExtraChoiceCG(key,t)) return;
   const u=Math.min(1,t/2.5);
   // animated backdrop
   cgSky('#0a0f1e','#141a30','#1c1c30');
@@ -1190,8 +1475,8 @@ function drawChoiceAskSnap(i){
   g2.clearRect(0,0,W,H);
   const prev=ctx; ctx=g2;
   const P=CHOICE_PANEL, c=CHOICES[i];
+  dimExceptStatus();
   drawChoiceActor();
-  ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fillRect(0,0,W,H);
   panel(P.x,P.y,P.w,P.h,20);
   const tag='途中抉择 '+(i+1)+' / '+CHOICES.length;
   ctx.font='600 12px '+FONT; const tw=ctx.measureText(tag).width+22;
@@ -1227,8 +1512,8 @@ function drawChoice(){
     buttons.push({x:0,y:0,w:W,h:H,fn:()=>{}});
     return;
   } else {
+    dimExceptStatus();
     drawChoiceActor();
-    ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fillRect(0,0,W,H);
     panel(P.x,P.y,P.w,P.h,20);
     const tag='途中抉择 '+(i+1)+' / '+CHOICES.length;
     ctx.font='600 12px '+FONT; const tw=ctx.measureText(tag).width+22;
@@ -1279,16 +1564,74 @@ function primaryAction(){
   else if(state==='paused'){ state='playing'; }
   else if(state==='over'||state==='win'){ startGame(); }
 }
+const RUN_KEY='yuexia_run';
+function peekRun(){
+  try{
+    const raw=localStorage.getItem(RUN_KEY);
+    if(!raw) return null;
+    const data=JSON.parse(raw);
+    if(!data || data.v!==GAME_VERSION || !isFinite(data.dist) || data.dist<0 || data.dist>=GOAL) return null;
+    if(!Array.isArray(data.choices) || data.choices.length!==CHOICES.length) return null;
+    return data;
+  }catch(e){ return null; }
+}
+function clearRun(){ try{ localStorage.removeItem(RUN_KEY); }catch(e){} }
+function saveRun(){
+  if(!g || (g.tut && g.tut.active)) return;
+  if(state==='menu'||state==='story'||state==='over'||state==='win'||state==='cg'||state==='notes'||state==='help') return;
+  const data={
+    v:GAME_VERSION, diff:g.diff||diffId,
+    dist:g.dist, score:g.score||0, lanternScore:g.lanternScore||0, lanterns:g.lanterns||0,
+    combo:g.combo||0, maxCombo:g.maxCombo||0, hearts:g.hearts, maxHearts:g.maxHearts,
+    lane:g.lane|0, t:g.t||0, node:g.node|0,
+    choices:(g.choices||[]).slice(), flags:g.flags||{}, mist:g.mist?1:0,
+    routeMod:g.routeMod||null, stopsDone:g.stopsDone||{},
+    runCarry:(g.runCarry||[]).slice(), waves:g.waves|0, waveAcc:g.waveAcc||0,
+    shield:!!g.shield, slow:g.slow||0, magnet:g.magnet||0,
+    coinGain:g.coinGain||0, coinLoss:g.coinLoss||0, rivalDown:g.rivalDown||0,
+    hitsSaid:g.hitsSaid||0, ambushI:g.ambushI|0, pendingAmbush:g.pendingAmbush||null,
+    stageIdx:g.stageIdx|0
+  };
+  try{ localStorage.setItem(RUN_KEY, JSON.stringify(data)); }catch(e){}
+}
+function continueRun(){
+  const data=peekRun();
+  if(!data) return;
+  Sound.init(); Sound.click();
+  if(data.diff && DIFFS[data.diff]){ diffId=data.diff; try{ localStorage.setItem('yuexia_diff', diffId); }catch(e){} }
+  g=newGame();
+  g.dist=data.dist; g.bgScroll=data.dist*WORLD_PER_M;
+  g.score=data.score||0; g.lanternScore=data.lanternScore||0; g.lanterns=data.lanterns||0;
+  g.combo=data.combo||0; g.maxCombo=data.maxCombo||0;
+  g.hearts=data.hearts; g.maxHearts=data.maxHearts||data.hearts;
+  g.lane=Math.max(0, Math.min(2, data.lane|0)); g.x=LANES[g.lane];
+  g.t=data.t||0; g.node=data.node|0;
+  g.choices=data.choices.slice();
+  g.flags=data.flags||{}; g.mist=data.mist?1:0;
+  g.routeMod=data.routeMod||null;
+  g.stopsDone=data.stopsDone||{};
+  g.runCarry=Array.isArray(data.runCarry)?data.runCarry.filter(SHOP_IDS_SAFE):[];
+  g.usedItems=g.runCarry.slice();
+  g.waves=data.waves|0; g.waveAcc=data.waveAcc||0;
+  g.shield=!!data.shield; g.slow=data.slow||0; g.magnet=data.magnet||0;
+  g.coinGain=data.coinGain||0; g.coinLoss=data.coinLoss||0; g.rivalDown=data.rivalDown||0;
+  g.hitsSaid=data.hitsSaid||0; g.ambushI=data.ambushI|0; g.pendingAmbush=data.pendingAmbush||null;
+  g.stageIdx=stageIndex(g.dist);
+  g.boatLevel=meta.boatLevel|0; g.runSlots=slotCount();
+  g.atk=playerAtk(); g.weapon=weaponName();
+  g.speedBlend=1; g.inv=1.2; g.speed=0;
+  state='playing'; banner=null; story=null; cg=null; stopCg=null;
+  const st=stageAt(g.dist);
+  showBanner('旁白','灯舟还停在'+st.name+'。阿宁解开缆绳，顺着没走完的河继续往下。',3.6);
+}
 function startGame(opts){
   Sound.init(); Sound.click();
+  clearRun();
   const loadout=(meta.carry||[]).slice(0, slotCount());
-  meta.carry=loadout.slice();
   g=newGame();
-  for(const id of loadout){ if((meta.inv[id]|0)>0) meta.inv[id]--; }
-  meta.carry=[]; saveMeta();
   g.runCarry=loadout.slice();
   g.usedItems=loadout.slice();
-  g.waves = loadout.filter(x=>x==='wave').length * 3;
+  g.waves=Math.max(2, loadout.filter(function(x){ return x==='wave'; }).length*3);
   g.atk=playerAtk(); g.weapon=weaponName();
   state='playing'; banner=null; story=null; cg=null; stopCg=null;
   const wantTut = (opts&&opts.fromStory && !meta.tutorialDone) || (opts&&opts.forceTutorial);
@@ -1299,8 +1642,12 @@ function startGame(opts){
     showBanner(STORY_NODES[0].who,STORY_NODES[0].text,4.5); g.node=1;
   }
 }
-function startFromMenu(){ beginStory(); }
-function toMenu(){ Sound.click(); state='menu'; }
+function startFromMenu(){ clearRun(); beginStory(); }
+function toMenu(){
+  Sound.click();
+  if(g && (state==='playing'||state==='paused'||state==='shop'||state==='yard'||state==='stopCg'||state==='choice')) saveRun();
+  state='menu';
+}
 
 addEventListener('keydown',e=>{
   const k=e.key;
@@ -1327,8 +1674,8 @@ addEventListener('keydown',e=>{
     else if(k==='Enter'||k===' '||k==='ArrowRight'){ storyNext(); }
     return;
   }
-  if(k==='Escape'){ if(state==='playing') state='paused'; else if(state==='paused') state='playing'; else if(state==='stopCg') finishStopCg(); else if(state==='help'||state==='shop'||state==='yard') leaveStopUI(); else if(state==='over'||state==='win') state='menu'; else if(state==='cg') cgFinish(); return; }
-  if(k==='p'||k==='P'){ if(state==='playing'){ state='paused'; noteTutorial('pause'); } else if(state==='paused') state='playing'; return; }
+  if(k==='Escape'){ if(state==='playing'){ state='paused'; saveRun(); } else if(state==='paused') state='playing'; else if(state==='stopCg') finishStopCg(); else if(state==='help'||state==='shop'||state==='yard') leaveStopUI(); else if(state==='notes') state='menu'; else if(state==='over'||state==='win') state='menu'; else if(state==='cg') cgFinish(); return; }
+  if(k==='p'||k==='P'){ if(state==='playing'){ state='paused'; saveRun(); noteTutorial('pause'); } else if(state==='paused') state='playing'; return; }
   if(state==='playing'){
     if(k==='ArrowLeft'||k==='a'||k==='A') moveLane(-1);
     else if(k==='ArrowRight'||k==='d'||k==='D') moveLane(1);
@@ -1358,6 +1705,7 @@ addEventListener('keydown',e=>{
     return;
   }
   if(state==='help'){ if(k==='Enter'||k===' ') startFromMenu(); else if(k==='Escape') state='menu'; return; }
+  if(state==='notes'){ if(k==='Enter'||k===' '||k==='Escape') state='menu'; return; }
   if(state==='shop'){ if(k==='Escape') state='menu'; return; }
   if(state==='cg'){ if(k==='Enter'||k===' '||k==='ArrowRight') cgAdvance(); else if(k==='Escape'){ cgFinish(); } return; }
   if(state==='over'||state==='win'){
@@ -1521,6 +1869,14 @@ function update(dt){
   if(g.tut && g.tut.active) updateTutorial(dt);
   if(g.choiceGrace>0) g.choiceGrace-=dt;
   g.t+=dt;
+  g.waveAcc=(g.waveAcc||0)+dt;
+  const waveEvery=Math.max(5.5, 9-carriedWaveCount()*1.4);
+  if(g.waveAcc>=waveEvery){
+    g.waveAcc=0;
+    if((g.waves|0)<waveCap()) g.waves=(g.waves|0)+1;
+  }
+  g._saveAcc=(g._saveAcc||0)+dt;
+  if(g._saveAcc>=5){ g._saveAcc=0; saveRun(); }
   g.atk=playerAtk(); g.weapon=weaponName();
   g.nearStop=activeStop();
   g.inCombat = g.boats.some(b=>b.type==='rival' && !b.gone && Math.abs(b.y-g.y)<230);
@@ -1540,22 +1896,27 @@ function update(dt){
   const cs=cycleScale();
   // Base 1x travel is 70% of the original curve; shop/yard/combat slowdowns stay relative
   const SPEED_SCALE=0.7;
+  let routeMul=1;
+  if(g.routeMod){
+    if(g.dist<g.routeMod.until) routeMul=g.routeMod.speed==null?1:g.routeMod.speed;
+    else { if(g.routeMod.kind==='mist') g.mist=0; g.routeMod=null; }
+  }
   const base=(230+prog*190+Math.min(60,g.t*1.2))*D().speed*cs.speed*SPEED_SCALE;
   // Resume blend after a story stop (0 → 1)
   if(g.speedBlend==null) g.speedBlend=1;
   if(g.speedBlend<1){ g.speedBlend=Math.min(1, g.speedBlend+dt/1.8); }
   const resumeEase=smoothstep01(g.speedBlend);
-  // Approach the next unanswered landmark: ease speed to 0 by CHOICE_DISTS[i]
+  // Clear the water before a choice. Braking itself only starts within CHOICE_SLOW_DIST.
   let coastMul=1;
   let approach=-1;
-  for(let ci=0;ci<CHOICES.length;ci++){
-    if(g.choices[ci]!=null) continue;
-    const landmark=CHOICES[ci].d;
-    if(g.dist >= landmark - CHOICE_SLOW_DIST){ approach=ci; break; }
+  const quiet=choiceQuietIndex();
+  if(quiet>=0){
+    clearChoiceSurroundings();
+    const landmark=CHOICES[quiet].d;
+    if(g.dist>=landmark-CHOICE_SLOW_DIST) approach=quiet;
   }
   g.choiceApproach=approach;
   if(approach>=0){
-    clearChoiceSurroundings();
     const landmark=CHOICES[approach].d;
     const remain=Math.max(0, landmark - g.dist);
     coastMul = Math.sqrt(Math.max(0, remain / CHOICE_SLOW_DIST));
@@ -1564,7 +1925,7 @@ function update(dt){
       try{ captureChoiceWorldSnap(); }catch(e){}
     }
   } else if(g){ g._coastSnapFor=-1; }
-  g.speed=base*slowF*resumeEase*coastMul;
+  g.speed=base*slowF*resumeEase*coastMul*routeMul;
   const dy=g.speed*dt;
   const prevDist=g.dist;
   let nextDist=prevDist + dy/10;
@@ -1609,8 +1970,9 @@ function update(dt){
   // travelers on the river and banks
   g.boatSpawn-=dt;
   if(g.boatSpawn<=0){
-    if(!g.nearStop) spawnRiverBoat();
-    g.boatSpawn=(g.nearStop?4.5:2.2)+Math.random()*2.2 - Math.min(0.8,cycleRank()*0.08);
+    const quietBoat=choiceQuietIndex()>=0;
+    if(!g.nearStop && !quietBoat) spawnRiverBoat();
+    g.boatSpawn=(g.nearStop||quietBoat?4.5:2.2)+Math.random()*2.2 - Math.min(0.8,cycleRank()*0.08);
   }
   g.folkSpawn-=dt;
   if(g.folkSpawn<=0){ spawnBankFolk(); g.folkSpawn=0.9+Math.random()*1.4; }
@@ -1726,8 +2088,9 @@ function update(dt){
   g.spawnT-=dy;
   if(g.spawnT<=0){
     const nearStopZone = RIVER_STOPS.some(s=>Math.abs(g.dist-s.d)<90);
-    if(g.inCombat){
-      g.spawnT=(420+Math.random()*80)*D().gap*cs.gap; // skip hazard rows in combat
+    const quietSpawn=choiceQuietIndex()>=0;
+    if(g.inCombat || quietSpawn){
+      g.spawnT=(420+Math.random()*80)*D().gap*cs.gap; // skip hazard rows in combat or before a choice
     } else if(nearStopZone){
       // sparse lanterns only
       const free=[0,1,2].sort(()=>Math.random()-0.5);
@@ -1737,7 +2100,9 @@ function update(dt){
       }
       g.spawnT=(380+Math.random()*100)*D().gap*cs.gap;
     } else {
-      spawnRow(); g.spawnT=(300+Math.random()*90 - prog*70)*D().gap*cs.gap;
+      spawnRow();
+      const routeGap=(g.routeMod && g.dist<g.routeMod.until && g.routeMod.gap)?g.routeMod.gap:1;
+      g.spawnT=(stageAt(g.dist).gap||1)*(300+Math.random()*90 - prog*50)*D().gap*cs.gap*routeGap;
     }
   }
 
@@ -1818,30 +2183,59 @@ function update(dt){
       }
     }
   }
-  if(g.node<STORY_NODES.length && g.dist>=STORY_NODES[g.node].d){ const n=STORY_NODES[g.node]; g.node++; showBanner(n.who,n.text,4.5);
-      const ms=2+Math.min(2,cycleRank()); meta.coins+=ms; g.coinGain=(g.coinGain||0)+ms; saveMeta();
-      const msg='航段打通 +'+ms+' 灯钱';
-      if(!g.floats.some(f=>f.text===msg)) floatText(W/2, 250, msg, '#ffd60a', 18);
-      Sound.golden(); }
+  const si=stageIndex(g.dist);
+  if((g.stageIdx|0)!==si){
+    g.stageIdx=si;
+    if(si>0 && !(g.tut&&g.tut.active)) floatText(W/2, 360, '进入 '+STAGES[si].name, '#ffd60a', 18);
+  }
+  if(!(g.tut&&g.tut.active) && g.node<STORY_NODES.length && g.dist>=STORY_NODES[g.node].d && choiceQuietIndex()<0){
+    const n=STORY_NODES[g.node]; g.node++; showBanner(n.who,n.text,4.5);
+    const ms=2+Math.min(2,cycleRank()); meta.coins+=ms; g.coinGain=(g.coinGain||0)+ms; saveMeta();
+    const msg='航段打通 +'+ms+' 灯钱';
+    if(!g.floats.some(f=>f.text===msg)) floatText(W/2, 250, msg, '#ffd60a', 18);
+    Sound.golden();
+  }
+  if(choiceQuietIndex()<0 && g.pendingAmbush && g.dist>=g.pendingAmbush.d){
+    const a=g.pendingAmbush; g.pendingAmbush=null;
+    spawnRivalGroup(a.n||2);
+    showBanner('旁白', a.text, 3.6);
+  }
+  if(choiceQuietIndex()<0 && g.ambushI<AMBUSHES.length && g.dist>=AMBUSHES[g.ambushI].d){
+    const a=AMBUSHES[g.ambushI++];
+    spawnRivalGroup(a.n||2);
+    showBanner(a.who, a.text, 3.6);
+  }
   if(g.dist>=GOAL){ endGame(true); }
 }
+function axisKey(axis){
+  if(!g||!g.choices) return null;
+  for(let i=0;i<CHOICES.length;i++) if(CHOICES[i].axis===axis) return g.choices[i];
+  return null;
+}
 function pickEnding(){
-  const c=(g&&g.choices)||[];
-  const norm = (k, map)=>(map[k]||k);
-  const a=norm(c[0], {tow:'help'});
-  const b=norm(c[1], {share:'give'});
-  const c3=norm(c[2], {middle:'safe'});
-  const key=[a,b,c3].map(x=>x||'-').join(',');
+  const helpRaw=axisKey('help');
+  const giveRaw=axisKey('give');
+  const routeRaw=axisKey('route');
+  const help=helpRaw==='tow'?'help':helpRaw;
+  const give=giveRaw==='share'?'give':giveRaw;
+  const route=routeRaw==='middle'?'safe':routeRaw;
+  const chuan=axisKey('chuan');
+  const letter=g&&g.flags&&g.flags.letter;
+  const arrive=axisKey('arrive');
+  const shore=axisKey('shore');
+  if(chuan==='talk' && (letter==='sealed'||letter==='read') && help==='help' && arrive==='high') return 'oldfriend';
+  if(routeRaw==='mist' && chuan==='slip' && arrive==='quiet' && helpRaw==='pass') return 'nightrun';
+  if(giveRaw==='give' && arrive==='beside' && (shore==='hide'||shore==='warn')) return 'splitlight';
+  const key=[help||'-', give||'-', route||'-'].join(',');
   if(ENDING_BY_CHOICES[key]) return ENDING_BY_CHOICES[key];
-  // soft fallthrough by kindness score
-  const score=(c[0]==='help'?2:c[0]==='tow'?1:0)+(c[1]==='give'?2:c[1]==='share'?1:0)+(c[2]==='safe'?2:c[2]==='middle'?1:0);
+  const score=(helpRaw==='help'?2:helpRaw==='tow'?1:0)+(giveRaw==='give'?2:giveRaw==='share'?1:0)+(routeRaw==='safe'?2:routeRaw==='middle'?1:0);
   if(score>=5) return 'reunion';
   if(score>=4) return 'fellow';
   if(score>=3) return 'banklight';
   if(score<=1) return 'secret';
   return 'quietlamp';
 }
-// 三次抉择 → 结局（经典八种 + 新选项归一）
+// 核心三次抉择仍决定原来的八种结局；新的选择在特定组合下打开另外三种结局
 const ENDING_BY_CHOICES={
   'help,give,safe':'reunion',
   'help,give,mist':'starfire',
@@ -1869,6 +2263,12 @@ const ENDINGS={
     lines:['码头上，小姑娘提着阿宁赠的那盏河灯，踮着脚朝他挥手。','「哥哥，我替你照着路呢！」她把灯举得高高的。','阿宁这才发现：送出去的光，会在前面等着你。']},
   quietlamp:{id:'quietlamp', title:'静灯', subtitle:'一盏灯，安安静静地亮着',
     lines:['阿宁没有停留，也没有分灯，只沿着明亮的主航道稳稳驶来。','码头很静。他把满舱的河灯一盏盏摆好，最后才挂上团圆灯。','灯火不说话，却把这一路的心事，都照得清清楚楚。']},
+  oldfriend:{id:'oldfriend', title:'故人', subtitle:'红篷船让开了水道',
+    lines:['阿宁把那封信交到阿川手里。阿川看完，桨停在半空，好久没有说话。','他让开主航道，只说：「灯你送。明年若还开灯会，别再把我当成只认得撞船的人。」','团圆灯挂上最高的灯架时，红篷船停在界外。船头那个人，终于像小时候那样，朝阿宁挥了一下手。']},
+  nightrun:{id:'nightrun', title:'夜航', subtitle:'雾里过来的那一盏',
+    lines:['阿宁没有停，也没有应。雾中近路和礁边的窄缝，他都从红篷的灯影外面绕了过去。','靠岸时衣袖是湿的。他把团圆灯静静放上灯架，没有等人来看。','雾还留在河上。阿宁知道自己到了，也知道有些话，今年还是没有说出口。']},
+  splitlight:{id:'splitlight', title:'分灯', subtitle:'码头上不只有一盏',
+    lines:['小姑娘举着阿宁赠的河灯，渔妇带着孩子也站在码头边上。','引灯人把最高的灯架让开一格。阿宁说：「这一格给他们。团圆灯挨着挂就好。」','灯一起亮的时候，河面上像有许多人同时到了家。']},
 };
 function beginCG(id){
   const e=ENDINGS[id]||ENDINGS.reunion;
@@ -1878,6 +2278,7 @@ function beginCG(id){
   state='cg'; Sound.win();
 }
 function endGame(win){
+  clearRun();
   meta.runs++;
   // tighter clear payout — main income is combat conversion during the run
   let earned=Math.max(0, Math.floor(g.lanterns*0.35 + (win?12:0) + Math.floor(g.score/120)));
@@ -2038,36 +2439,40 @@ function iconStar(x,y,s,color){
 }
 
 /* ---------------- 场景分区（世界坐标，非单图重复） ---------------- */
-function zoneAt(dist){
-  if(dist<280) return 'reed';
-  if(dist<520) return 'willow';
-  if(dist<820) return 'village';
-  if(dist<1080) return 'hills';
-  if(dist<1300) return 'bridge';
-  return 'landing';
-}
+function zoneAt(dist){ return stageAt(dist).zone; }
 const SCENERY=(function(){
   const list=[];
-  function add(worldY,side,kind,seed){ list.push({worldY,side,kind,seed:seed||Math.random()*1000}); }
-  // reed zone 0-2800 world (~0-280m)
-  for(let w=40;w<2800;w+=90){ add(w,'L','reed',w); add(w+40,'R','reed',w+1); if(w%180<90) add(w+20,'L','firefly',w); }
-  // willow 2800-5200
-  for(let w=2860;w<5240;w+=120){ add(w,'L','willow',w); add(w+60,'R','willow',w+2); add(w+40,'L','reed',w); add(w+120,'R','reed',w); }
-  // village 5200-8200
-  for(let w=5300;w<8200;w+=220){ add(w,'L','house',w); add(w+110,'R','house',w+3); add(w+50,'L','dock',w); if(w%440<220) add(w+160,'R','dock',w); }
-  for(let w=5400;w<8100;w+=140){ add(w,'L','lamp',w); add(w+70,'R','lamp',w+1); }
-  for(let w=200;w<15000;w+=220){ add(w, Math.random()<0.5?'L':'R','walker',w); }
-  // hills / pines 8200-10800
-  for(let w=8300;w<10800;w+=180){ add(w,'L','pine',w); add(w+90,'R','pine',w+4); add(w+40,'L','rockbank',w); }
-  // bridge approach 10800-13000
-  add(11200,'C','bridge',1);
-  for(let w=10900;w<12900;w+=150){ add(w,'L','lamp',w); add(w+75,'R','lamp',w); add(w+30,'L','mist',w); }
-  // landing / festival 13000-16000
-  for(let w=13100;w<16000;w+=120){ add(w,'L','festoon',w); add(w+60,'R','festoon',w+1); }
-  for(let w=13200;w<15800;w+=200){ add(w,'L','house',w); add(w+100,'R','pier',w); }
-  add(14500,'C','gate',1);
-  for(let w=13050;w<15900;w+=260){ add(w,'C','string',w); }
-  for(let w=13300;w<15800;w+=300){ add(w,'R','stall',w); add(w+150,'L','stall',w); }
+  function add(worldY,side,kind,seed){ list.push({worldY:worldY,side:side,kind:kind,seed:seed==null?worldY:seed}); }
+  // 青溪夜航
+  for(let w=40;w<37500;w+=170){ add(w,'L','reed',w); add(w+80,'R','reed',w+3); if((w/170)%2===0) add(w+30,'L','firefly',w); }
+  for(let w=900;w<36000;w+=980){ add(w,'R','willow',w); }
+  // 落星滩
+  for(let w=37600;w<75000;w+=190){ add(w,'L','willow',w); add(w+90,'R','willow',w+2); add(w+40,'L','reed',w); }
+  for(let w=39200;w<74000;w+=760){ add(w,'R','dock',w); add(w+220,'L','wreck',w); }
+  // 灯市渡
+  for(let w=75200;w<112200;w+=250){ add(w,'L','house',w); add(w+120,'R','house',w+4); add(w+50,'L','lamp',w); add(w+170,'R','lamp',w); }
+  for(let w=76000;w<111000;w+=560){ add(w,'L','dock',w); add(w+260,'R','stall',w); }
+  // 芦花荡
+  for(let w=112700;w<150000;w+=150){ add(w,'L','reed',w); add(w+70,'R','reed',w+1); if((w/150)%3===0) add(w+20,'L','lotusbank',w); }
+  for(let w=114200;w<149000;w+=820){ add(w,'R','mist',w); add(w+300,'L','wreck',w); }
+  // 石梁峡
+  for(let w=150300;w<187400;w+=210){ add(w,'L','pine',w); add(w+100,'R','pine',w+5); add(w+40,'L','rockbank',w); }
+  for(let w=152200;w<186000;w+=940){ add(w,'R','cliff',w); add(w+420,'L','shrine',w); }
+  add(168000,'C','bridge',7);
+  // 争流渡
+  for(let w=187900;w<224800;w+=180){ add(w,'L','cliff',w); add(w+80,'R','rockbank',w); add(w+30,'L','redlamp',w); }
+  for(let w=190200;w<223500;w+=680){ add(w,'R','wreck',w); add(w+200,'L','redlamp',w); }
+  // 雾锁江
+  for(let w=225300;w<262400;w+=210){ add(w,'L','mist',w); add(w+100,'R','mist',w); add(w+40,'L','willow',w); }
+  for(let w=227200;w<261000;w+=740){ add(w,'R','lamp',w); add(w+260,'L','wreck',w); }
+  // 灯会前
+  for(let w=262900;w<304000;w+=160){ add(w,'L','festoon',w); add(w+70,'R','festoon',w+1); }
+  for(let w=263600;w<302000;w+=280){ add(w,'L','house',w); add(w+140,'R','pier',w); }
+  for(let w=264200;w<303000;w+=340){ add(w,'C','string',w); }
+  for(let w=266200;w<301000;w+=500){ add(w,'R','stall',w); add(w+220,'L','bannerflag',w); }
+  add(292000,'C','gate',1);
+  for(let w=240;w<300000;w+=460){ add(w, ((w/460)%2)?'L':'R', 'walker', w); }
+  list.sort(function(a,b){ return a.worldY-b.worldY || a.seed-b.seed; });
   return list;
 })();
 
@@ -2094,8 +2499,10 @@ function bankTone(zone){
   if(zone==='reed') return '#121c22';
   if(zone==='willow') return '#101a1c';
   if(zone==='village') return '#141820';
+  if(zone==='marsh') return '#101816';
   if(zone==='hills') return '#0e141c';
-  if(zone==='bridge') return '#12161e';
+  if(zone==='rapids') return '#1a1214';
+  if(zone==='fog') return '#12161c';
   return '#16141c';
 }
 let _reedSpr=null, _willowSpr=null;
@@ -2216,6 +2623,42 @@ function drawFeature(f,yy){
     ctx.fillStyle='#2c3444'; ctx.beginPath(); ctx.arc(x,yy-3,4.5,0,6.28); ctx.fill();
     glow(x+(left?8:-8),yy+2,12,'rgba(232,170,80,');
     ctx.fillStyle='#d4583a'; roundRect(x+(left?5:-11),yy-2,6,8,2); ctx.fill();
+  } else if(f.kind==='lotusbank'){
+    const x=xBase+(left?-1:1)*16;
+    ctx.fillStyle='#1c4a3a';
+    ctx.beginPath(); ctx.ellipse(x,yy+6,16,7,0,0,6.28); ctx.fill();
+    ctx.fillStyle='#d4587a';
+    ctx.beginPath(); ctx.ellipse(x,yy-2,5,3,0,0,6.28); ctx.fill();
+  } else if(f.kind==='wreck'){
+    const x=xBase+(left?-1:1)*28;
+    ctx.save(); ctx.translate(x,yy); ctx.rotate(left?-0.4:0.4);
+    ctx.fillStyle='#3a2a22';
+    ctx.beginPath(); ctx.moveTo(-20,6); ctx.quadraticCurveTo(0,16,22,4); ctx.lineTo(16,-2); ctx.quadraticCurveTo(0,8,-16,-2); ctx.fill();
+    ctx.restore();
+  } else if(f.kind==='cliff'){
+    const x=left?18:W-18;
+    ctx.fillStyle='#1a222c';
+    ctx.beginPath();
+    ctx.moveTo(left?0:W, yy-50);
+    ctx.lineTo(x+(left?46:-46), yy-10);
+    ctx.lineTo(x+(left?30:-30), yy+30);
+    ctx.lineTo(left?0:W, yy+40);
+    ctx.fill();
+  } else if(f.kind==='shrine'){
+    const x=xBase+(left?-1:1)*48;
+    ctx.fillStyle='#3a342c'; roundRect(x-16,yy-8,32,28,3); ctx.fill();
+    ctx.fillStyle='#5a4030'; ctx.beginPath(); ctx.moveTo(x-20,yy-6); ctx.lineTo(x,yy-24); ctx.lineTo(x+20,yy-6); ctx.fill();
+    glow(x,yy+4,16,'rgba(232,170,80,');
+  } else if(f.kind==='redlamp'){
+    const x=xBase+(left?-1:1)*36;
+    ctx.fillStyle='#2c2428'; ctx.fillRect(x-1.5,yy,3,26);
+    glow(x,yy-6,18,'rgba(220,60,50,');
+    ctx.fillStyle='#8a3038'; roundRect(x-6,yy-16,12,14,3); ctx.fill();
+  } else if(f.kind==='bannerflag'){
+    const x=xBase+(left?-1:1)*40;
+    ctx.fillStyle='#2a2420'; ctx.fillRect(x,yy-30,3,40);
+    ctx.fillStyle='#a33a32';
+    ctx.beginPath(); ctx.moveTo(x+3,yy-28); ctx.lineTo(x+28,yy-18); ctx.lineTo(x+3,yy-8); ctx.fill();
   } else if(f.kind==='firefly'){
     const x=xBase+(left?-1:1)*(20+(f.seed%30))+Math.sin(time+f.seed)*8;
     const a=0.25+0.6*Math.abs(Math.sin(time*2+f.seed));
@@ -2230,21 +2673,25 @@ const ZONE_STYLE={
   reed:   {bank:'#17261f', edge:'#24382c', water:['#0b2230','#12343c','#0b2230']},
   willow: {bank:'#14221d', edge:'#2a3c2a', water:['#0c2336','#14384a','#0c2336']},
   village:{bank:'#2a2522', edge:'#4a443c', water:['#101f3c','#1a2e52','#101f3c']},
+  marsh:  {bank:'#142420', edge:'#2c4638', water:['#0c2428','#14383a','#0c2428']},
   hills:  {bank:'#23282c', edge:'#454c50', water:['#12283a','#1d3a4a','#12283a']},
-  bridge: {bank:'#262a32', edge:'#555c66', water:['#0e1c34','#16284a','#0e1c34']},
+  rapids: {bank:'#241416', edge:'#4a3030', water:['#1a1420','#2a1c30','#1a1420']},
+  fog:    {bank:'#1a2026', edge:'#3a444c', water:['#121c28','#1a2836','#121c28']},
   landing:{bank:'#2c2420', edge:'#5a4634', water:['#14203c','#22304e','#14203c']},
 };
-const ZONE_BOUNDS=[[0,'reed'],[2800,'willow'],[5200,'village'],[8200,'hills'],[10800,'bridge'],[13000,'landing']];
+const ZONE_BOUNDS=[[0,'reed'],[37500,'willow'],[75000,'village'],[112500,'marsh'],[150000,'hills'],[187500,'rapids'],[225000,'fog'],[262500,'landing']];
 function zoneAtWorld(w){ let z='reed'; for(const b of ZONE_BOUNDS){ if(w>=b[0]) z=b[1]; } return z; }
-function worldOfY(yy,scroll){ return scroll*0.95+80-yy; }
+function worldOfY(yy,scroll){ return scroll+80-yy; }
 // bank edge inset (positive = bank reaches into river)
 function bankInset(zone,w,side){
   const ph=side==='L'?0:2.1;
   if(zone==='reed') return 10+Math.sin(w*0.011+ph)*12+Math.sin(w*0.027+ph)*5;
   if(zone==='willow') return 4+Math.sin(w*0.006+ph)*8;
   if(zone==='village') return -2;
+  if(zone==='marsh') return 12+Math.sin(w*0.02+ph)*10;
   if(zone==='hills') return 6+Math.abs(Math.sin(w*0.02+ph))*16+Math.abs(Math.sin(w*0.053+ph))*6;
-  if(zone==='bridge') return 0;
+  if(zone==='rapids') return 8+Math.abs(Math.sin(w*0.03+ph))*18;
+  if(zone==='fog') return 4+Math.sin(w*0.01+ph)*6;
   return -4;
 }
 function drawZoneBanks(scroll){
@@ -2284,8 +2731,8 @@ function drawZoneWaterTint(scroll){
 function drawZoneMist(scroll){
   for(let y=-40;y<H+40;y+=160){
     const z=zoneAtWorld(worldOfY(y,scroll));
-    if(z!=='hills'&&z!=='bridge') continue;
-    const a=z==='hills'?0.07:0.10;
+    if(z!=='hills'&&z!=='marsh'&&z!=='fog'&&z!=='rapids') continue;
+    const a=z==='fog'?0.12:(z==='hills'?0.07:0.08);
     ctx.fillStyle='rgba(205,215,225,'+a+')';
     ctx.fillRect(RIVER_L+40,y-40,RIVER_R-RIVER_L-80,90);
   }
@@ -2314,7 +2761,11 @@ function skyGrad(zone){
   const sky=ctx.createLinearGradient(0,0,0,H);
   if(zone==='landing'){
     sky.addColorStop(0,'#0c101c'); sky.addColorStop(0.45,'#1a1428'); sky.addColorStop(1,'#14101c');
-  } else if(zone==='village'||zone==='bridge'){
+  } else if(zone==='rapids'){
+    sky.addColorStop(0,'#140c12'); sky.addColorStop(0.5,'#1c1018'); sky.addColorStop(1,'#120e14');
+  } else if(zone==='fog'||zone==='marsh'){
+    sky.addColorStop(0,'#0c1218'); sky.addColorStop(0.5,'#141c24'); sky.addColorStop(1,'#101820');
+  } else if(zone==='village'){
     sky.addColorStop(0,'#0a1018'); sky.addColorStop(0.5,'#121a28'); sky.addColorStop(1,'#0e1622');
   } else {
     sky.addColorStop(0,'#080e16'); sky.addColorStop(0.5,'#0e1624'); sky.addColorStop(1,'#0a121c');
@@ -2337,7 +2788,9 @@ function ensureSkyLayer(zone, dist){
   g.setTransform(1,0,0,1,0,0);
   const sky=g.createLinearGradient(0,0,0,H);
   if(zone==='landing'){ sky.addColorStop(0,'#0c101c'); sky.addColorStop(0.45,'#1a1428'); sky.addColorStop(1,'#14101c'); }
-  else if(zone==='village'||zone==='bridge'){ sky.addColorStop(0,'#0a1018'); sky.addColorStop(0.5,'#121a28'); sky.addColorStop(1,'#0e1622'); }
+  else if(zone==='rapids'){ sky.addColorStop(0,'#140c12'); sky.addColorStop(0.5,'#1c1018'); sky.addColorStop(1,'#120e14'); }
+  else if(zone==='fog'||zone==='marsh'){ sky.addColorStop(0,'#0c1218'); sky.addColorStop(0.5,'#141c24'); sky.addColorStop(1,'#101820'); }
+  else if(zone==='village'){ sky.addColorStop(0,'#0a1018'); sky.addColorStop(0.5,'#121a28'); sky.addColorStop(1,'#0e1622'); }
   else { sky.addColorStop(0,'#080e16'); sky.addColorStop(0.5,'#0e1624'); sky.addColorStop(1,'#0a121c'); }
   g.fillStyle=sky; g.fillRect(0,0,W,H);
   for(let i=0;i<stars.length;i++){
@@ -2347,10 +2800,10 @@ function ensureSkyLayer(zone, dist){
   }
   const mx=820,my=88;
   g.drawImage(moonSprite(), mx-128, my-128);
-  g.fillStyle=zone==='hills'?'#0a1218':'#0c1420';
+  g.fillStyle=(zone==='hills'||zone==='rapids')?'#10141c':(zone==='fog'||zone==='marsh')?'#121a22':'#0c1420';
   g.beginPath(); g.moveTo(0,210);
   for(let x=0;x<=W;x+=64){
-    const y=175+Math.sin(x*0.007+distBucket*0.4)*22+Math.sin(x*0.018+2)*10+(zone==='hills'?8:0);
+    const y=175+Math.sin(x*0.007+distBucket*0.4)*22+Math.sin(x*0.018+2)*10+((zone==='hills'||zone==='rapids')?10:(zone==='fog'?4:0));
     g.lineTo(x,y);
   }
   g.lineTo(W,H); g.lineTo(0,H); g.fill();
@@ -2433,7 +2886,9 @@ function paintSkyField(zone, dist){
   g.setTransform(fw/W, 0, 0, fh/H, 0, 0);
   const sky=g.createLinearGradient(0,0,0,H);
   if(zone==='landing'){ sky.addColorStop(0,'#0c101c'); sky.addColorStop(0.45,'#1a1428'); sky.addColorStop(1,'#14101c'); }
-  else if(zone==='village'||zone==='bridge'){ sky.addColorStop(0,'#0a1018'); sky.addColorStop(0.5,'#121a28'); sky.addColorStop(1,'#0e1622'); }
+  else if(zone==='rapids'){ sky.addColorStop(0,'#140c12'); sky.addColorStop(0.5,'#1c1018'); sky.addColorStop(1,'#120e14'); }
+  else if(zone==='fog'||zone==='marsh'){ sky.addColorStop(0,'#0c1218'); sky.addColorStop(0.5,'#141c24'); sky.addColorStop(1,'#101820'); }
+  else if(zone==='village'){ sky.addColorStop(0,'#0a1018'); sky.addColorStop(0.5,'#121a28'); sky.addColorStop(1,'#0e1622'); }
   else { sky.addColorStop(0,'#080e16'); sky.addColorStop(0.5,'#0e1624'); sky.addColorStop(1,'#0a121c'); }
   g.fillStyle=sky; g.fillRect(0,0,W,H);
   for(let i=0;i<stars.length;i++){
@@ -2442,11 +2897,11 @@ function paintSkyField(zone, dist){
     g.fillRect(s.x,s.y,s.r*2,s.r*2);
   }
   g.drawImage(moonSprite(), 820-128, 88-128);
-  g.fillStyle=zone==='hills'?'#0a1218':'#0c1420';
+  g.fillStyle=(zone==='hills'||zone==='rapids')?'#10141c':(zone==='fog'||zone==='marsh')?'#121a22':'#0c1420';
   g.beginPath(); g.moveTo(0,210);
   const distBucket=(dist/400)|0;
   for(let x=0;x<=W;x+=64){
-    const y=175+Math.sin(x*0.007+distBucket*0.4)*22+Math.sin(x*0.018+2)*10+(zone==='hills'?8:0);
+    const y=175+Math.sin(x*0.007+distBucket*0.4)*22+Math.sin(x*0.018+2)*10+((zone==='hills'||zone==='rapids')?10:(zone==='fog'?4:0));
     g.lineTo(x,y);
   }
   g.lineTo(W,H); g.lineTo(0,H); g.fill();
@@ -2543,16 +2998,21 @@ function drawBackground(){
   if(srcY + srcH > rip.height) srcY = rip.height - srcH;
   ctx.drawImage(rip, 0, srcY, rip.width, srcH, RIVER_L, 0, RIVER_R-RIVER_L, H);
   }
-  const parallax=0.95;
-  const liveFx = !(state==='shop'||state==='yard'||state==='menu'||state==='help'||state==='choice'||state==='story');
+  const parallax=1;
+  const liveFx = !(state==='shop'||state==='yard'||state==='menu'||state==='help'||state==='notes'||state==='choice'||state==='story');
   if(liveFx){
+  const minY=scroll*parallax+80-(H+90);
+  const maxY=scroll*parallax+170;
+  let lo=0, hi=SCENERY.length;
+  while(lo<hi){ const mid=(lo+hi)>>1; if(SCENERY[mid].worldY<minY) lo=mid+1; else hi=mid; }
   let drawn=0;
-  for(let si=0;si<SCENERY.length;si++){
+  for(let si=lo; si<SCENERY.length; si++){
     const f=SCENERY[si];
+    if(f.worldY>maxY) break;
     const y4=scroll*parallax - f.worldY + 80;
     if(y4<-70||y4>H+70) continue;
     drawFeature(f,y4);
-    if(++drawn>12) break;
+    if(++drawn>36) break;
   }
   const ffStep = fireflies.length>28 ? 2 : 1;
   for(let i=0;i<fireflies.length;i+=ffStep){
@@ -2911,22 +3371,45 @@ function drawMenu(){
   ctx.restore(); g=save;
 
   panel(150,24,660,560,20);
-  text('月下灯舟',W/2,78,42,'#f5f5f7',undefined,'600');
-  text('元宵夜，驾一叶扁舟，顺流而下赴灯会',W/2,118,15,'#8e8e93');
-  drawLantern(250,78,true,0.7); drawLantern(710,78,true,0.7);
-  hairline(200,140,760);
-  text('最高得分  '+best+'  ·  周目 '+(cycleRank()+1)+(cycleRank()>0?'（航道更急）':''),W/2,162,15,'#e5e5ea',undefined,'600');
+  text('月下灯舟',W/2,74,40,'#f5f5f7',undefined,'600');
+  text('v'+GAME_VERSION+' · 八段河路，约半小时',W/2,108,14,'#64d2ff');
+  text('元宵夜，驾一叶扁舟，顺流而下赴灯会',W/2,130,14,'#8e8e93');
+  drawLantern(250,74,true,0.7); drawLantern(710,74,true,0.7);
+  hairline(200,148,760);
+  text('最高得分  '+best+'  ·  周目 '+(cycleRank()+1)+(cycleRank()>0?'（航道更急）':''),W/2,170,15,'#e5e5ea',undefined,'600');
+  buttons.push({x:W/2-130,y:96,w:260,h:20,fn:function(){ Sound.click(); state='notes'; }});
 
   text('← → / A D 换道 · 鼠标掌舵 · F 水波 · 手机点屏幕按钮',W/2,196,13,'#8e8e93');
   text('按 1 / 2 / 3 也可选择难度',W/2,218,12,'#636366');
 
   drawDiffSelect();
 
-  button(W/2-340,518,120,46,'开始航行',()=>startFromMenu(),true);
-  button(W/2-210,518,90,46,'灯市',()=>{ Sound.click(); uiReturn='menu'; state='shop'; },false);
-  button(W/2-110,518,90,46,'船厂',()=>{ Sound.click(); uiReturn='menu'; state='yard'; },false);
-  button(W/2-10,518,120,46,'玩法说明',()=>{ Sound.click(); state='help'; },false);
-  button(W/2+120,518,120,46,'新手教程',()=>{ Sound.click(); startGame({forceTutorial:true}); },false);
+  {
+    const saved=!!peekRun();
+    const items=saved?[
+      ['继续航行', true, function(){ continueRun(); }],
+      ['新开一局', false, function(){ clearRun(); startFromMenu(); }],
+      ['灯市', false, function(){ Sound.click(); uiReturn='menu'; state='shop'; }],
+      ['船厂', false, function(){ Sound.click(); uiReturn='menu'; state='yard'; }],
+      ['说明', false, function(){ Sound.click(); state='help'; }],
+      ['教程', false, function(){ Sound.click(); startGame({forceTutorial:true}); }]
+    ]:[
+      ['开始航行', true, function(){ startFromMenu(); }],
+      ['灯市', false, function(){ Sound.click(); uiReturn='menu'; state='shop'; }],
+      ['船厂', false, function(){ Sound.click(); uiReturn='menu'; state='yard'; }],
+      ['玩法说明', false, function(){ Sound.click(); state='help'; }],
+      ['新手教程', false, function(){ Sound.click(); startGame({forceTutorial:true}); }]
+    ];
+    const widths=saved?[120,100,76,76,76,76]:[130,90,90,130,120];
+    const gap=8;
+    let total=gap*(items.length-1);
+    widths.forEach(function(w){ total+=w; });
+    let x=W/2-total/2;
+    items.forEach(function(it,i){
+      button(x,518,widths[i],46,it[0],it[2],it[1]);
+      x+=widths[i]+gap;
+    });
+  }
   {
     const bi=boatInfo();
     const nm='灯钱 '+meta.coins+' · '+bi.name+' · 槽 '+meta.carry.length+'/'+slotCount();
@@ -2939,6 +3422,21 @@ function drawMenu(){
   text('按 Enter 或空格开始',W/2,582,12,'#636366');
 }
 
+function drawNotes(){
+  ctx.fillStyle='#0a1018'; ctx.fillRect(0,0,W,H);
+  drawSkyLanterns(0.45);
+  panel(120,36,720,540,20);
+  text('更新说明',W/2,78,28,'#f5f5f7',undefined,'600');
+  text('v'+GAME_VERSION,W/2,108,14,'#64d2ff');
+  hairline(180,128,780);
+  let y=156;
+  RELEASE_NOTES.forEach(function(line){
+    const lines=wrapChars(line, 640, 15);
+    lines.forEach(function(ln){ text(ln, 168, y, 15, '#e5e5ea', 'left'); y+=22; });
+    y+=10;
+  });
+  button(W/2-100,520,200,40,'返回',function(){ Sound.click(); state='menu'; },true);
+}
 function drawHelp(){
   ctx.fillStyle='#0a1018'; ctx.fillRect(0,0,W,H);
   drawSkyLanterns(0.5);
@@ -2946,7 +3444,7 @@ function drawHelp(){
   text('玩法说明',W/2,70,28,'#f5f5f7',undefined,'600');
   hairline(180,92,780);
   const items=[
-    ['目标','顺流航行 '+GOAL+' 米抵达灯会；心耗尽则失败。难度影响航速、障碍与初始心数。'],
+    ['目标','顺流航行 '+GOAL+' 米，经八段河路抵达灯会。心耗尽则失败。'],
     ['教程','首次开场剧情结束后，爷爷会带阿宁练换道、攻击、拾取、靠岸与抉择；菜单也可重开。'],
     ['操作','← → / A D 切换航道；鼠标左右掌舵。手机点左右按钮，或点河面左右两侧、滑动。'],
     ['','P / Esc 或左上角暂停，M 或右上角静音。开场可点「跳过」或按 Esc。'],
@@ -2958,7 +3456,7 @@ function drawHelp(){
     ['武器','开局竹篙攻击力低；船厂与水波符提高攻击。争流血量随 √攻击力 增长。'],
     ['攻击','F / J、鼠标左键或「水波」发射；对争流的伤害会化作灯钱飞向计数。'],
     ['路人','两岸有赴会村民，河中有同路灯舟；争流会撞击。'],
-    ['抉择','三次抉择决定结局；CG 会画出你的船与所得道具。'],
+    ['抉择','固定地点慢慢停船再选择。停船距离比以前短。结局看一路的选择。'],
   ];
   items.forEach((it,i)=>{
     const y=108+i*28;
@@ -3286,7 +3784,10 @@ function drawEnd(win){
   if(g.coinGain) rows.push(['途中拾得','+'+(g.coinGain||0)]);
   if(g.rivalDown) rows.push(['击退争流',String(g.rivalDown)]);
   if(win) rows.push(['抵达奖励','300']);
-  if(win && g.choices){ rows.push(['途中抉择', choiceSummary().join(' · ')]); }
+  if(win && g.choices){
+    const labels=choiceSummary().filter(function(x){ return x && x!=='—'; });
+    rows.push(['途中抉择', labels.slice(0,4).join(' · ')+(labels.length>4?' …':'')]);
+  }
   rows.forEach((r,i)=>{ const yy=y0+i*26; text(r[0],W/2-140,yy,14,'#8e8e93','left'); text(r[1],W/2+140,yy,14,'#f5f5f7','right','600'); });
   const yy=y0+rows.length*26+10;
   hairline(W/2-180,yy-8,W/2+180);
@@ -3312,12 +3813,29 @@ function cgFinish(){
   cg=null; state='win'; saveMeta();
 }
 
-/* 字幕条：放在画面上方，避开底部左右操控 */
-const BANNER={x:120,y:56,w:720,h:92};
-function inBanner(p){ return banner && p.x>=BANNER.x&&p.x<=BANNER.x+BANNER.w&&p.y>=BANNER.y&&p.y<=BANNER.y+BANNER.h; }
+/* 字幕条：让开左侧状态卡（x 14–214, y 14–200）和右上角按钮 */
+const BANNER={x:228,y:56,w:552,h:84};
+function layoutBanner(){
+  BANNER.x=228;
+  BANNER.y=56;
+  BANNER.w=552;
+  BANNER.h=84;
+}
+function inBanner(p){
+  if(!banner) return false;
+  layoutBanner();
+  return p.x>=BANNER.x && p.x<=BANNER.x+BANNER.w && p.y>=BANNER.y-14 && p.y<=BANNER.y+BANNER.h;
+}
+function dimExceptStatus(){
+  // Leave the left score card, hearts, and difficulty chip undimmed.
+  ctx.fillStyle='rgba(0,0,0,0.28)';
+  ctx.fillRect(222, 0, W-222, H);
+  ctx.fillRect(0, 206, 222, H-206);
+}
 
 function drawBanner(){
   if(!banner) return;
+  layoutBanner();
   const a=Math.min(1,(banner.max-banner.life)/0.18, banner.life/0.25);
   ctx.save(); ctx.globalAlpha=Math.max(0,a);
   const B=BANNER;
@@ -3333,7 +3851,7 @@ function drawBanner(){
   text('点此关闭',B.x+B.w-16,B.y+B.h-14,11,'#8e8e93','right');
   ctx.restore();
   // exclusive hit target — registered before pads in HUD order when we skip pads
-  buttons.push({x:B.x,y:B.y,w:B.w,h:B.h,fn:()=>{ banner=null; }});
+  buttons.push({x:B.x,y:B.y-14,w:B.w,h:B.h+14,fn:()=>{ banner=null; }});
 }
 
 function drawStory(){
@@ -3720,7 +4238,7 @@ function drawCG(){
     } else {
       text('这一程，到岸了。',W/2,B.y+18,16,'#f5f5f7',undefined,'600');
       const cs=g?choiceSummary():[];
-      text('你的抉择：'+cs.join('  →  '),W/2,B.y+40,12,'#ffd60a');
+      text('你的抉择：'+cs.filter(function(x){return x&&x!=='—';}).slice(0,4).join(' → '),W/2,B.y+40,12,'#ffd60a');
       button(W/2-100,B.y+58,200,40,'查看成绩',()=>cgFinish(),true);
     }
   } else {
@@ -3762,13 +4280,14 @@ function drawHUD(){
   }
 
   // progress — if banner showing, shift progress down slightly under banner? Keep compact top-center when no banner; when banner, put progress below banner
-  const px=280,pw=400, py = banner? 160 : 18;
+  layoutBanner();
+  const px=280,pw=400, py = banner? (BANNER.y+BANNER.h+16) : 18;
   ctx.fillStyle='rgba(28,28,30,0.7)'; roundRect(px,py,pw,10,5); ctx.fill();
   const pr=Math.min(1,g.dist/GOAL);
   ctx.fillStyle='#0a84ff'; roundRect(px,py,Math.max(10,pw*pr),10,5); ctx.fill();
   drawLantern(px+pw*pr,py+5,false,0.38);
   text('灯会',px+pw+26,py+5,13,'#aeaeb2');
-  const progLabel=Math.floor(g.dist)+' / '+GOAL+' 米';
+  const progLabel=stageAt(g.dist).name+'  '+Math.floor(g.dist)+' / '+GOAL+' 米';
   ctx.font='600 12px '+FONT;
   const progW=ctx.measureText(progLabel).width+18;
   ctx.fillStyle='rgba(8,12,22,0.88)';
@@ -3776,7 +4295,7 @@ function drawHUD(){
   text(progLabel,px+pw/2,py+26,12,'#f5f5f7',undefined,'600');
 
   iconButton(W-60,14,46,34, (cx,cy)=>iconSpeaker(cx,cy,Sound.muted), ()=>Sound.toggleMute());
-  iconButton(W-114,14,46,34, (cx,cy)=>iconPause(cx,cy), ()=>{ if(state==='playing') state='paused'; });
+  iconButton(W-114,14,46,34, (cx,cy)=>iconPause(cx,cy), ()=>{ if(state==='playing'){ state='paused'; saveRun(); } });
 
   const dd=DIFFS[g.diff];
   ctx.fillStyle='rgba(28,28,30,0.75)'; roundRect(14,168,108,26,8); ctx.fill();
@@ -4066,6 +4585,9 @@ function drawTouchMenu(){
   let y=T+(short?2:8);
   text('月下灯舟', cssW/2, y+16, short?28:36, '#f5f5f7', 'center', '700');
   y+=short?36:48;
+  text('v'+GAME_VERSION+' · 八段河路 · 点此看更新', cssW/2, y, short?13:15, '#64d2ff', 'center');
+  pushBtn({x:Math.max(L, cssW/2-150),y:y-22,w:Math.min(300, innerW),h:48,fn:function(){ Sound.click(); state='notes'; },defer:false,id:'notes',label:'更新说明'});
+  y+=short?30:40;
   text('元宵夜，驾一叶扁舟，顺流而下赴灯会', cssW/2, y, short?13:15, '#8e8e93', 'center');
   y+=short?20:26;
   text('选择难度', cssW/2, y, 13, '#8e8e93', 'center');
@@ -4088,7 +4610,7 @@ function drawTouchMenu(){
   y+=short?16:22;
   text('左右按钮换道 · 水波攻击 · 靠近后拾取或靠岸', cssW/2, y, 12, '#8e8e93', 'center');
   y+=short?18:24;
-  const bh=52, need=bh*2+8;
+  const bh=52, savedRun=!!peekRun(), need=bh*(savedRun?3:2)+8*(savedRun?2:1);
   const bottomY=cssH-B-need;
   if(bottomY-y>220){
     ctx.save();
@@ -4100,7 +4622,11 @@ function drawTouchMenu(){
   }
   if(bottomY>y) y=bottomY;
   if(y+need>cssH-B) y=cssH-B-need;
-  sbtn(L, y, innerW, bh, '开始航行', function(){ startFromMenu(); }, {primary:true, id:'start'});
+  if(savedRun){
+    sbtn(L, y, innerW, bh, '继续航行', function(){ continueRun(); }, {primary:true, id:'continue'});
+    y+=bh+8;
+  }
+  sbtn(L, y, innerW, bh, savedRun?'新开一局':'开始航行', function(){ if(savedRun) clearRun(); startFromMenu(); }, {primary:!savedRun, id:'start'});
   y+=bh+8;
   const actions=[
     ['灯市','menu-shop',function(){ Sound.click(); uiReturn='menu'; state='shop'; }],
@@ -4139,18 +4665,39 @@ function drawTouchStory(){
   pushBtn({x:cardX,y:cardY,w:cardW,h:cardH,fn:function(){ storyNext(); },defer:false,id:'story-card',label:'继续'});
   sbtn(L, cssH-B-52, cssW-L-R, 52, '继续', function(){ storyNext(); }, {primary:true, id:'story-next'});
 }
+function drawTouchNotes(){
+  const L=Math.max(12, safeInsets.l+8), R=Math.max(12, safeInsets.r+8);
+  const T=Math.max(8, safeInsets.t+8), B=Math.max(8, safeInsets.b+8);
+  ctx.fillStyle='#0a1018'; ctx.fillRect(0,0,cssW,cssH);
+  text('更新说明  v'+GAME_VERSION, L, T+16, 22, '#f5f5f7', 'left', '700');
+  const view={x:L,y:T+44,w:cssW-L-R,h:cssH-(T+44)-68-B};
+  const blocks=[];
+  RELEASE_NOTES.forEach(function(line){ wrapChars(line, view.w-28, 15).forEach(function(ln){ blocks.push(ln); }); blocks.push(''); });
+  const rowH=24;
+  setScrollMax(blocks.length*rowH+8, view.h);
+  scrollRect=view;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(view.x,view.y,view.w,view.h); ctx.clip();
+  blocks.forEach(function(ln,i){
+    const y=view.y+12+i*rowH-panelScroll;
+    if(!ln || y<view.y-8 || y>view.y+view.h) return;
+    text(ln, view.x+8, y, 15, '#f5f5f7', 'left');
+  });
+  ctx.restore();
+  sbtn(L, cssH-B-52, cssW-L-R, 52, '返回', function(){ Sound.click(); state='menu'; }, {primary:true, id:'notes-back'});
+}
 function drawTouchHelp(){
   const L=Math.max(12, safeInsets.l+8), R=Math.max(12, safeInsets.r+8);
   const T=Math.max(8, safeInsets.t+8), B=Math.max(8, safeInsets.b+8);
   ctx.fillStyle='#0a1018'; ctx.fillRect(0,0,cssW,cssH);
   text('玩法说明', L, T+16, 24, '#f5f5f7', 'left', '700');
   const items=[
-    ['航行','顺流 '+GOAL+' 米抵达灯会。心耗尽则失败。难度影响航速、障碍和心数。'],
+    ['航行','顺流 '+GOAL+' 米，经八段河路抵达灯会。心耗尽则失败。难度影响航速、障碍和心数。'],
     ['换道','点「左」「右」，或点河面左右两侧、左右滑动。键盘仍可用 ← → / A D，鼠标可左右掌舵。'],
     ['水波','点「水波」，或按 F / J，或鼠标左键。没有水波符时发不出去。伤害会化成灯钱。'],
     ['拾取','靠近道具后点「拾取」或按 E。碰到不会自动进舱。'],
     ['靠岸','经过灯市、船厂会减速。点「进灯市」或「进船厂」，或按 E。'],
-    ['抉择','320 米、750 米、1150 米会慢慢停船，再点一个选项。选的时候不会开船或发射。'],
+    ['抉择','船靠近固定地点时，会在较短的距离里渐渐停稳，再点一个选项。周围没有敌人和障碍，点选项不会开船或发射。'],
     ['暂停','左上角「暂停」，或 P / Esc。右上角静音。'],
     ['灯市船厂','购买先入库再装进槽。船厂升级会多一个道具槽。']
   ];
@@ -4334,17 +4881,21 @@ function drawTouchTutorial(){
   sbtn(L+w-96, y+8, 84, 48, '跳过', function(){ Sound.click(); finishTutorial(); }, {id:'tut-skip', font:15});
   pushBtn({x:L,y:y,w:Math.max(48,w-104),h:h,fn:function(){},defer:false,id:'tut-panel',label:''});
 }
+function touchBannerBox(){
+  const x=playRect.x+8, w=Math.max(120, playRect.w-16);
+  const y=playRect.y+8;
+  const lines=banner?wrapChars(banner.text, w-24, 14).slice(0,2):[];
+  const h=36+Math.max(1, lines.length)*18;
+  return {x,y,w,h,lines};
+}
 function drawTouchBanner(){
   if(!banner) return;
-  const L=Math.max(8, safeInsets.l+8), R=Math.max(8, safeInsets.r+8);
-  const y=playRect.y+6, w=cssW-L-R;
-  const lines=wrapChars(banner.text, w-24, 14).slice(0,2);
-  const h=34+lines.length*18;
+  const B=touchBannerBox();
   ctx.fillStyle='rgba(28,28,30,0.94)';
-  roundRect(L,y,w,h,12); ctx.fill();
-  text(banner.who+' · 点此关闭', L+12, y+14, 12, '#64d2ff', 'left', '700');
-  lines.forEach(function(ln,i){ text(ln, L+12, y+32+i*18, 14, '#f5f5f7', 'left'); });
-  pushBtn({x:L,y:y,w:w,h:h,fn:function(){ banner=null; },defer:false,id:'banner',label:'关闭字幕'});
+  roundRect(B.x,B.y,B.w,B.h,12); ctx.fill();
+  text(banner.who+' · 点此关闭', B.x+12, B.y+14, 12, '#64d2ff', 'left', '700');
+  B.lines.forEach(function(ln,i){ text(ln, B.x+12, B.y+34+i*18, 14, '#f5f5f7', 'left'); });
+  pushBtn({x:B.x,y:B.y,w:B.w,h:B.h,fn:function(){ banner=null; },defer:false,id:'banner',label:'关闭字幕'});
 }
 function drawTouchPlayChrome(withDock){
   const L=Math.max(6, safeInsets.l), R=Math.max(6, safeInsets.r), T=Math.max(6, safeInsets.t);
@@ -4352,17 +4903,18 @@ function drawTouchPlayChrome(withDock){
   ctx.fillRect(0,0,cssW,Math.max(playRect.y, T+52));
   drawTopBtn(L, T, 56, 48, 'pause', function(){
     Sound.click();
-    if(state==='playing'){ state='paused'; noteTutorial('pause'); }
+    if(state==='playing'){ state='paused'; saveRun(); noteTutorial('pause'); }
     else if(state==='paused') state='playing';
   }, 'pause');
   drawTopBtn(cssW-R-56, T, 56, 48, 'mute', function(){ Sound.init(); Sound.toggleMute(); }, 'mute');
-  text(g.hearts+'/'+g.maxHearts+' 心 · '+g.score+' 分', cssW/2, T+16, 15, '#f5f5f7', 'center', '700');
+  text(stageAt(g.dist).name+' · '+g.hearts+'/'+g.maxHearts+' 心', cssW/2, T+16, 15, '#f5f5f7', 'center', '700');
   text(Math.floor(g.dist)+'/'+GOAL+' 米 · 灯钱 '+meta.coins, cssW/2, T+34, 12, '#c7c7cc', 'center');
   if(withDock && state==='playing'){
     if(banner && !(g.tut&&g.tut.active)) drawTouchBanner();
     if(g.tut&&g.tut.active) drawTouchTutorial();
     if(g.inCombat){
-      text('缠斗中', cssW/2, playRect.y+14, 13, '#ff6961', 'center', '700');
+      const by = (banner && !(g.tut&&g.tut.active)) ? (touchBannerBox().y+touchBannerBox().h+16) : (playRect.y+18);
+      text('缠斗中', cssW/2, by, 13, '#ff6961', 'center', '700');
     }
     drawTouchDock();
   }
@@ -4476,6 +5028,7 @@ function renderTouch(){
   ctx.fillRect(0,0,cv.width,cv.height);
   beginScreen();
   if(stage==='menu') drawTouchMenu();
+  else if(stage==='notes') drawTouchNotes();
   else if(stage==='help') drawTouchHelp();
   else if(stage==='story' && story) drawTouchStory();
   else if(stage==='shop') drawTouchShop();
@@ -4537,10 +5090,11 @@ function render(){
     else drawBackground();
     drawHUD_choiceSafe();
     drawChoice();
-  } else if(state==='menu'||state==='help'||state==='shop'||state==='yard'||(state==='stopCg'&&stopCg)||(state==='story'&&story)||(state==='cg'&&cg)){
+  }     else if(state==='menu'||state==='help'||state==='notes'||state==='shop'||state==='yard'||(state==='stopCg'&&stopCg)||(state==='story'&&story)||(state==='cg'&&cg)){
     // Opaque overlays: skip full river/world redraw (was a major entry spike)
     if(state==='menu'){ drawMenu(); }
     else if(state==='story'&&story){ drawStory(); }
+    else if(state==='notes'){ drawNotes(); }
     else if(state==='help'){ drawHelp(); }
     else if(state==='shop'){ drawShop(); }
     else if(state==='yard'){ drawYard(); }
@@ -4661,6 +5215,7 @@ window.__game={
   get buffer(){return {w:cv.width,h:cv.height};},
   beginTutorial:()=>{ if(g) beginTutorial(g); else startGame({forceTutorial:true}); },
   finishTutorial, TUTORIAL_STEPS, noteTutorial, openChoice, layoutChoicePanel, CHOICES, CHOICE_DISTS,
+  GAME_VERSION, RELEASE_NOTES, STAGES, stageAt, peekRun, continueRun, saveRun, clearRun, pickEnding, axisKey,
   get mouse(){return {play:mousePlay, cursor:cv.style.cursor, steer:!!(g&&g.mouseSteer), mx:g&&g.mouseX}; },
   get touchLayout(){return touchLayout;},
   get touch(){return {layout:touchLayout, buttons:screenButtons.map(function(b){return {x:b.x,y:b.y,w:b.w,h:b.h,id:b.id||'',label:b.label||''};}), play:{x:playRect.x,y:playRect.y,w:playRect.w,h:playRect.h}, safe:safeInsets, scroll:panelScroll};}
