@@ -1,0 +1,200 @@
+{
+  "id": "^}Er3o.^v}YqEf!)g8;?",
+  "name": "主场景",
+  "order": 0,
+  "isEntry": true,
+  "state": "live",
+  "isForeground": true,
+  "isEditing": true,
+  "paused": false,
+  "receivesInput": true,
+  "sprites": [
+    {
+      "name": "船",
+      "id": "@+-+S?z#g)fwP6CK!Wz6"
+    },
+    {
+      "name": "再来一次",
+      "id": "I5{!a[/TCaOEVNDFC3D)"
+    },
+    {
+      "name": "剧情文字",
+      "id": "t^[4H+J9R_g#8.hQgVAn"
+    },
+    {
+      "name": "商品1",
+      "id": "46*C+8p]Bt8;:ou/}`Bn"
+    },
+    {
+      "name": "商品2",
+      "id": "7m#s4Yny*LFS~3Ce^Aof"
+    },
+    {
+      "name": "商品3",
+      "id": "%3,.S^wA,?]4.AoY3*Y|"
+    },
+    {
+      "name": "商品4",
+      "id": "yWP(5axK?dgwSkz!ug[x"
+    },
+    {
+      "name": "商品5",
+      "id": "IwSTP%iqRg_*rnzDZ@*;"
+    },
+    {
+      "name": "商店标题",
+      "id": "1Dqk|#SczT[4OWk0qfkp"
+    },
+    {
+      "name": "商店面板",
+      "id": "Wz)Cy|hyvRK~2?hN~9`}"
+    },
+    {
+      "name": "回标题",
+      "id": "g)OQx}[j8EKZl+yQ.O.F"
+    },
+    {
+      "name": "对话框",
+      "id": "_6e{-P`rNvRsK[?n_Jhn"
+    },
+    {
+      "name": "心",
+      "id": "HZ9n1i^PQ=HpS4G{;S^a"
+    },
+    {
+      "name": "抉择文字",
+      "id": "E#zWirc6iUbQ:j1,(Rir"
+    },
+    {
+      "name": "抉择面板",
+      "id": "od;l,o:6/oZ}nat[}=w8"
+    },
+    {
+      "name": "护盾图标",
+      "id": "+,8#]Sl?|WH/Sa71-@[Q"
+    },
+    {
+      "name": "暂停继续",
+      "id": "o8?mn412H%SX[4x.S]hL"
+    },
+    {
+      "name": "暂停菜单",
+      "id": ":^gas7t}78c.FxgQ!_K`"
+    },
+    {
+      "name": "暂停重来",
+      "id": "!9*Gkqh*2,h#XP=})^=f"
+    },
+    {
+      "name": "暂停面板",
+      "id": "Q|5],h(^/A1Z:8/Y}AhC"
+    },
+    {
+      "name": "标题",
+      "id": "HwSO3LSt@|sp+Y/Z#*V("
+    },
+    {
+      "name": "离岸",
+      "id": "#1D7o5|b3(Udk|x6f=F%"
+    },
+    {
+      "name": "结局",
+      "id": "daBfH2Q6cg%h9.z%A?n]"
+    },
+    {
+      "name": "结局文字",
+      "id": "p;)G!H/r8_WJzIi)[[s#"
+    },
+    {
+      "name": "继续提示",
+      "id": "j{VT%1;59zQ_M2FRdQ.x"
+    },
+    {
+      "name": "继续航行",
+      "id": "YZ+IDVUitgRytI]+:8z0"
+    },
+    {
+      "name": "船型1",
+      "id": "XTBD|Bg7z6R^)EP^L3%t"
+    },
+    {
+      "name": "船型2",
+      "id": "0vZ{llwX6QV4Pn@Jw04["
+    },
+    {
+      "name": "船型3",
+      "id": "U!gHSq[ZP2Z,j24?:4.W"
+    },
+    {
+      "name": "船型4",
+      "id": "./aZUnLo%K4EQGG:FNgt"
+    },
+    {
+      "name": "选项1",
+      "id": "_i:zh%kl35Ntp,;Ga|Hh"
+    },
+    {
+      "name": "选项2",
+      "id": "[8#{oV*%fGd+T5c;@L9d"
+    },
+    {
+      "name": "选项3",
+      "id": "C4O?S^KL_t4@XrRLX#Fo"
+    },
+    {
+      "name": "难度困难",
+      "id": "#2PgBZSV=~bh%jJkXx*6"
+    },
+    {
+      "name": "难度普通",
+      "id": "15JP(ik]rPTpy`rAO[x["
+    },
+    {
+      "name": "难度简单",
+      "id": "{0tr[wb,L]xGlL?1a+pJ"
+    },
+    {
+      "name": "靠岸提示",
+      "id": "z;Fqha|zeFXKp_]b26+C"
+    },
+    {
+      "name": "争流船",
+      "id": "S?GO8oodF:[,8bosJC!O"
+    },
+    {
+      "name": "停靠点",
+      "id": "K|=HT%y5`2dGP|,:~q~!"
+    },
+    {
+      "name": "同路船",
+      "id": "_DFaFw,=J{*UcJxe*Md9"
+    },
+    {
+      "name": "岸上人",
+      "id": "LcC7HO3dDOl[s~#b.*9H"
+    },
+    {
+      "name": "月亮",
+      "id": "J[ZsTC1*2~}8E=M5emL}"
+    },
+    {
+      "name": "水波",
+      "id": "}X[*7ysLXCDFOy~g`azl"
+    },
+    {
+      "name": "河灯",
+      "id": "+:FV4AfU?(8VJyh2GNt2"
+    },
+    {
+      "name": "障碍",
+      "id": ",yb`*;O6@nzrFX(VlpGp"
+    }
+  ],
+  "sharedSprites": [],
+  "writable": [
+    "name",
+    "order",
+    "isEntry"
+  ],
+  "note": "Only name, order and isEntry (true) can be written; everything else is read-only information. "
+}

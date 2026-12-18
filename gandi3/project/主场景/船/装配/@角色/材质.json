@@ -1,0 +1,66 @@
+{
+  "$fields": {
+    "receive": {
+      "type": "number",
+      "default": 100,
+      "note": "percent: 0 = unlit, keeps the original picture (HUD, text)"
+    },
+    "receiveLights": {
+      "type": "number",
+      "default": 100,
+      "note": "percent of lamp light it takes (lower it for far backgrounds)"
+    },
+    "emission": {
+      "type": "number",
+      "default": 0,
+      "note": "percent: glows by itself"
+    },
+    "relief": {
+      "type": "number",
+      "default": 100,
+      "note": "percent: depth, or the strength of the normal map"
+    },
+    "normalMap": {
+      "type": "string",
+      "default": "",
+      "note": "data URL of a normal map, \"\" = none"
+    },
+    "normalFlipY": {
+      "type": "boolean",
+      "default": false
+    },
+    "shadow": {
+      "type": "string",
+      "default": "pixel",
+      "note": "pixel | whole | none"
+    },
+    "cast": {
+      "type": "string",
+      "default": "auto",
+      "note": "auto | wall | object | none"
+    },
+    "shape": {
+      "type": "string",
+      "default": "auto",
+      "note": "auto | hull | costume"
+    },
+    "lift": {
+      "type": "number",
+      "default": 0,
+      "note": "above the ground (side view: off the back wall)"
+    },
+    "height": {
+      "type": "number",
+      "default": 0,
+      "note": "0 = automatic"
+    },
+    "stand": {
+      "type": "string",
+      "default": "auto",
+      "note": "auto | upright | flat"
+    }
+  },
+  "value": {
+    "cast": "none"
+  }
+}

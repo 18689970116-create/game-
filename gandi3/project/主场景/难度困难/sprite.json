@@ -1,0 +1,19 @@
+{
+  "id": "#2PgBZSV=~bh%jJkXx*6",
+  "name": "难度困难",
+  "isStage": false,
+  "x": 260,
+  "y": -120,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

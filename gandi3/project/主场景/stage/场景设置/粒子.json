@@ -1,0 +1,35 @@
+{
+  "$fields": {
+    "emitters": {
+      "type": "array",
+      "default": [],
+      "note": "emitters placed in the scene: [{id, name, x, y, effect, when: always or manual, order: front, back or screen, …}], stage coordinates"
+    }
+  },
+  "value": {
+    "emitters": [
+      {
+        "name": "夜雾左",
+        "x": -300,
+        "y": 330,
+        "effect": "fog",
+        "when": "always",
+        "order": "front",
+        "amount": 60,
+        "opacity": 45,
+        "v": 2
+      },
+      {
+        "name": "夜雾右",
+        "x": 300,
+        "y": 330,
+        "effect": "fog",
+        "when": "always",
+        "order": "front",
+        "amount": 60,
+        "opacity": 45,
+        "v": 2
+      }
+    ]
+  }
+}

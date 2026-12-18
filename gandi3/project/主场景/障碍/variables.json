@@ -1,0 +1,23 @@
+{
+  "cd1df742-556a-4534-93b0-16fbce638ef0": {
+    "id": "cd1df742-556a-4534-93b0-16fbce638ef0",
+    "name": "种类",
+    "type": "",
+    "value": "礁石",
+    "isCloud": false
+  },
+  "1d425410-d783-4180-9b5b-a74b3714635f": {
+    "id": "1d425410-d783-4180-9b5b-a74b3714635f",
+    "name": "漂移",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  },
+  "b64096db-7f34-43c7-8a57-8a9204ac6efe": {
+    "id": "b64096db-7f34-43c7-8a57-8a9204ac6efe",
+    "name": "已撞",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "1Dqk|#SczT[4OWk0qfkp",
+  "name": "商店标题",
+  "isStage": false,
+  "x": 0,
+  "y": 0,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 5,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

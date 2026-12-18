@@ -1,0 +1,190 @@
+{
+  "$fields": {
+    "on": {
+      "type": "boolean",
+      "default": true,
+      "note": "false = lighting is off for this scene"
+    },
+    "style": {
+      "type": "string",
+      "default": "plain",
+      "note": "id of the style applied last (plain, …)"
+    },
+    "ambientColor": {
+      "type": "string",
+      "default": "#ffffff",
+      "note": "#rrggbb"
+    },
+    "ambientIntensity": {
+      "type": "number",
+      "default": 100,
+      "note": "percent"
+    },
+    "skyColor": {
+      "type": "string",
+      "default": "#000000"
+    },
+    "skyIntensity": {
+      "type": "number",
+      "default": 0
+    },
+    "sun": {
+      "type": "boolean",
+      "default": false
+    },
+    "sunColor": {
+      "type": "string",
+      "default": "#fff0d2"
+    },
+    "sunIntensity": {
+      "type": "number",
+      "default": 50
+    },
+    "sunDirection": {
+      "type": "number",
+      "default": -40,
+      "note": "where the light comes from: 0 up, 90 right"
+    },
+    "sunElevation": {
+      "type": "number",
+      "default": 35,
+      "note": "degrees"
+    },
+    "sunShadows": {
+      "type": "boolean",
+      "default": true
+    },
+    "sunShadowSoftness": {
+      "type": "number",
+      "default": 100
+    },
+    "exposure": {
+      "type": "number",
+      "default": 100
+    },
+    "bloom": {
+      "type": "number",
+      "default": 40
+    },
+    "mist": {
+      "type": "number",
+      "default": 0
+    },
+    "vignette": {
+      "type": "number",
+      "default": 0
+    },
+    "saturation": {
+      "type": "number",
+      "default": 100
+    },
+    "contrast": {
+      "type": "number",
+      "default": 100
+    },
+    "warmth": {
+      "type": "number",
+      "default": 0
+    },
+    "film": {
+      "type": "boolean",
+      "default": false
+    },
+    "relief": {
+      "type": "number",
+      "default": 100
+    },
+    "quality": {
+      "type": "string",
+      "default": "balanced",
+      "note": "performance | balanced | quality"
+    },
+    "lights": {
+      "type": "array",
+      "default": [],
+      "note": "lamps placed in the scene: [{id, name, x, y, …light fields, direction: 0 up / 90 right}], stage coordinates; leave id out for a new one"
+    },
+    "styles": {
+      "type": "array",
+      "default": []
+    }
+  },
+  "value": {
+    "ambientColor": "#2a3a66",
+    "ambientIntensity": 42,
+    "bloom": 70,
+    "mist": 8,
+    "vignette": 35,
+    "lights": [
+      {
+        "name": "岸灯左1",
+        "x": -248,
+        "y": 200,
+        "type": "point",
+        "color": "#ffb060",
+        "intensity": 120,
+        "radius": 220,
+        "halo": 70,
+        "shadows": false,
+        "flicker": "fire",
+        "v": 2,
+        "id": "Lmxt3wqbbrzxg"
+      },
+      {
+        "name": "岸灯左2",
+        "x": -248,
+        "y": -120,
+        "type": "point",
+        "color": "#ffb060",
+        "intensity": 120,
+        "radius": 220,
+        "halo": 70,
+        "shadows": false,
+        "flicker": "fire",
+        "v": 2,
+        "id": "Lmxt3wqbb9r2i"
+      },
+      {
+        "name": "岸灯右1",
+        "x": 248,
+        "y": 90,
+        "type": "point",
+        "color": "#ffb060",
+        "intensity": 120,
+        "radius": 220,
+        "halo": 70,
+        "shadows": false,
+        "flicker": "fire",
+        "v": 2,
+        "id": "Lmxt3wqbbq0to"
+      },
+      {
+        "name": "岸灯右2",
+        "x": 248,
+        "y": -240,
+        "type": "point",
+        "color": "#ffb060",
+        "intensity": 120,
+        "radius": 220,
+        "halo": 70,
+        "shadows": false,
+        "flicker": "fire",
+        "v": 2,
+        "id": "Lmxt3wqbb1d5v"
+      },
+      {
+        "name": "月光",
+        "x": 330,
+        "y": 215,
+        "type": "point",
+        "color": "#cfe0ff",
+        "intensity": 70,
+        "radius": 420,
+        "halo": 40,
+        "shadows": false,
+        "v": 2,
+        "id": "Lmxt3wqbbmbzx"
+      }
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "I5{!a[/TCaOEVNDFC3D)",
+  "name": "再来一次",
+  "isStage": false,
+  "x": -160,
+  "y": -225,
+  "direction": 90,
+  "size": 100,
+  "visible": false,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

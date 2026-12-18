@@ -1,0 +1,37 @@
+{
+  "a91be502-66d0-43ac-928a-08c8c5bb422c": {
+    "id": "a91be502-66d0-43ac-928a-08c8c5bb422c",
+    "name": "血",
+    "type": "",
+    "value": 2,
+    "isCloud": false
+  },
+  "d4371c41-6058-4cd3-ae2a-467ed3f40fbf": {
+    "id": "d4371c41-6058-4cd3-ae2a-467ed3f40fbf",
+    "name": "撞过",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  },
+  "23edcfef-89b4-4a0c-b4e9-0ad017d56849": {
+    "id": "23edcfef-89b4-4a0c-b4e9-0ad017d56849",
+    "name": "接触",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  },
+  "7a9e6d37-a5c6-4ab0-90ab-2bb732e70a21": {
+    "id": "7a9e6d37-a5c6-4ab0-90ab-2bb732e70a21",
+    "name": "我的航道",
+    "type": "",
+    "value": 1,
+    "isCloud": false
+  },
+  "8b1a6cbd-3665-4847-a563-ac0837d8d40c": {
+    "id": "8b1a6cbd-3665-4847-a563-ac0837d8d40c",
+    "name": "距",
+    "type": "",
+    "value": 0,
+    "isCloud": false
+  }
+}

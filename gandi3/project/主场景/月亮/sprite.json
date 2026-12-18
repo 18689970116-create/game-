@@ -1,0 +1,19 @@
+{
+  "id": "J[ZsTC1*2~}8E=M5emL}",
+  "name": "月亮",
+  "isStage": false,
+  "x": 330,
+  "y": 215,
+  "direction": 90,
+  "size": 100,
+  "visible": true,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}

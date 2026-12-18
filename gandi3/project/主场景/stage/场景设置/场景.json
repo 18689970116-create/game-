@@ -1,0 +1,12 @@
+{
+  "$fields": {
+    "view": {
+      "type": "string",
+      "default": "side",
+      "note": "side | topdown | oblique"
+    }
+  },
+  "value": {
+    "view": "topdown"
+  }
+}

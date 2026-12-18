@@ -1,0 +1,19 @@
+{
+  "id": "z;Fqha|zeFXKp_]b26+C",
+  "name": "靠岸提示",
+  "isStage": false,
+  "x": 300,
+  "y": -250,
+  "direction": 90,
+  "size": 100,
+  "visible": false,
+  "draggable": false,
+  "rotationStyle": "all around",
+  "currentCostume": 0,
+  "costumeCount": 1,
+  "soundCount": 0,
+  "scene": "主场景",
+  "scenes": [
+    "^}Er3o.^v}YqEf!)g8;?"
+  ]
+}
