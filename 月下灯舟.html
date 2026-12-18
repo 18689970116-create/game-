@@ -1706,7 +1706,7 @@ addEventListener('keydown',e=>{
   }
   if(state==='help'){ if(k==='Enter'||k===' ') startFromMenu(); else if(k==='Escape') state='menu'; return; }
   if(state==='notes'){ if(k==='Enter'||k===' '||k==='Escape') state='menu'; return; }
-  if(state==='shop'){ if(k==='Escape') state='menu'; return; }
+  if(state==='shop'){ if(k==='Escape') leaveStopUI(); return; }
   if(state==='cg'){ if(k==='Enter'||k===' '||k==='ArrowRight') cgAdvance(); else if(k==='Escape'){ cgFinish(); } return; }
   if(state==='over'||state==='win'){
     if(k==='Enter'||k===' '||k==='r'||k==='R') startGame();
@@ -1987,6 +1987,8 @@ function update(dt){
     }
     const pdx=b.x-g.x, pdy=b.y-g.y;
     const pd=Math.hypot(pdx,pdy);
+    // Re-arm only after i-frames end and the hulls have separated, so an overlap cannot double-hit.
+    if(b.type==='rival' && b.bump && g.inv<=0 && pd>95) b.bump=false;
     if(pd<70){
       if(b.type==='friend'){
         b.x += (pdx>=0?1:-1)*dt*140;
@@ -1995,12 +1997,12 @@ function update(dt){
         b.bump=true;
         if(g.shield){ g.shield=false; g.inv=1.0; floatText(g.x,g.y-50,'护盾挡下争流','#b8e8d0',18); Sound.block(); }
         else {
-          g.hearts--; g.inv=1.5; g.combo=0; shake=12; flash=0.45; g.recoil=0.7; g.hitFlash=0.55;
+          const dmg = Math.max(1, b.touch|0); g.hearts = Math.max(0, g.hearts - dmg); g.inv=1.5; g.combo=0; shake=12; flash=0.45; g.recoil=0.7; g.hitFlash=0.55;
           const loss=Math.min(meta.coins,8+cycleRank()*2); meta.coins-=loss; saveMeta(); g.coinLoss=(g.coinLoss||0)+loss;
           floatText(g.x,g.y-56,'争流撞击','#ff6961',18);
           if(loss>0) floatText(g.x+36,g.y-78,'灯钱 -'+loss,'#ff6961',14);
           Sound.hit();
-          if(g.hearts<=0) endGame(false);
+          if(g.hearts<=0){ endGame(false); return; }
         }
         b.y -= 90;
       }
@@ -2128,14 +2130,14 @@ function update(dt){
         } else if(o.type==='gold'){
           g.combo++; g.comboT=2.5; g.maxCombo=Math.max(g.maxCombo,g.combo); g.lanterns++;
           const pts=50*Math.min(g.combo,10); g.lanternScore+=pts;
-          g.collectPulse=0.45; const cg2=(Math.random()<0.35?1:0); if(cg2){ meta.coins+=cg2; g.coinGain=(g.coinGain||0)+cg2; }
+          g.collectPulse=0.45; const cg2=(Math.random()<0.35?1:0); if(cg2){ meta.coins+=cg2; g.coinGain=(g.coinGain||0)+cg2; saveMeta(); }
         burst(o.x,o.y,'#f5e6b8',22,180); floatText(o.x,o.y-20,'金灯笼 +'+pts,'#f5e6b8',24);
         if(cg2) floatText(o.x+28,o.y-44,'+'+cg2+' 灯钱','#ffd60a',14);
           Sound.golden();
         } else if(o.type==='pearl'){
-          g.slow=5; burst(o.x,o.y,'#b8d4e8',26,200); floatText(o.x,o.y-20,'月华缓流！','#d0e4f0',24); Sound.pearl();
+          g.slow=Math.max(g.slow||0, 5); burst(o.x,o.y,'#b8d4e8',26,200); floatText(o.x,o.y-20,'月华缓流！','#d0e4f0',24); Sound.pearl();
         } else if(o.type==='lotus'){
-          g.magnet=7; burst(o.x,o.y,'#e8b8c8',22,180); floatText(o.x,o.y-20,'莲心引灯！','#f0d0dc',24); Sound.shield();
+          g.magnet=Math.max(g.magnet||0, 7); burst(o.x,o.y,'#e8b8c8',22,180); floatText(o.x,o.y-20,'莲心引灯！','#f0d0dc',24); Sound.shield();
         } else if(o.type==='shield'){
           if(g.shield){ g.lanternScore+=30; floatText(o.x,o.y-20,'护盾 +30','#b8e8d0',22);} else { g.shield=true; floatText(o.x,o.y-20,'获得护盾','#b8e8d0',22);}
           burst(o.x,o.y,'#90d8b8',20); Sound.shield();
@@ -2161,7 +2163,7 @@ function update(dt){
         if(loss>0) floatText(bx+30,by-78,'灯钱 -'+loss,'#ff6961',16);
         Sound.hit();
         if(g.hearts>0){ showBanner('旁白',STORY_HIT[g.hitsSaid%STORY_HIT.length],3.2); g.hitsSaid++; }
-        if(g.hearts<=0){ endGame(false); }
+        if(g.hearts<=0){ endGame(false); return; }
       }
     }
   }
@@ -2188,6 +2190,7 @@ function update(dt){
     g.stageIdx=si;
     if(si>0 && !(g.tut&&g.tut.active)) floatText(W/2, 360, '进入 '+STAGES[si].name, '#ffd60a', 18);
   }
+  if(state!=='playing') return;
   if(!(g.tut&&g.tut.active) && g.node<STORY_NODES.length && g.dist>=STORY_NODES[g.node].d && choiceQuietIndex()<0){
     const n=STORY_NODES[g.node]; g.node++; showBanner(n.who,n.text,4.5);
     const ms=2+Math.min(2,cycleRank()); meta.coins+=ms; g.coinGain=(g.coinGain||0)+ms; saveMeta();
