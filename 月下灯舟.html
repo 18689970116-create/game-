@@ -414,7 +414,7 @@ try{
   if(raw){ const m=JSON.parse(raw); Object.assign(meta,m); }
 }catch(e){}
 if(!meta.inv) meta.inv={charm:0,magnet:0,slow:0,shield:0,wave:0};
-if(meta.inv.wave==null) meta.inv.wave=0;
+['charm','magnet','slow','shield','wave'].forEach(k=>{ if(meta.inv[k]==null || !(meta.inv[k]>=0)) meta.inv[k]=0; });
 if(!meta.endings) meta.endings={};
 if(meta.boatLevel==null) meta.boatLevel=0;
 if(!Array.isArray(meta.carry)) meta.carry=[];
@@ -2153,8 +2153,8 @@ function update(dt){
       if(g.shield){
         g.shield=false; g.inv=1.4; shake=8; g.recoil=0.55; g.hitFlash=0.35; burst(bx,by,'#90d8b8',28,240); burst(bx,by-10,'#e8f8f0',12,160); floatText(bx,by-50,'护盾抵挡！','#b8e8d0',22); Sound.block();
       } else {
-        g.hearts--; g.inv=1.8; g.combo=0; shake=16; flash=0.55; g.recoil=1; g.hitFlash=0.7;
-        const loss=Math.min(meta.coins, 6+cycleRank()*2+Math.floor(g.combo*0.5));
+        g.hearts--; g.inv=1.8; const comboBefore = g.combo|0; g.combo=0; shake=16; flash=0.55; g.recoil=1; g.hitFlash=0.7;
+        const loss=Math.min(meta.coins, 6+cycleRank()*2+Math.floor(comboBefore*0.5));
         meta.coins-=loss; saveMeta(); g.coinLoss=(g.coinLoss||0)+loss;
         burst(bx,by,'#c8dce8',18,180); burst(bx,by+8,'#e8f0f8',30,260); burst(bx,by-6,'#7a9ab8',14,140);
         floatText(bx,by-56,'失去一心','#e8957a',22);
@@ -3626,11 +3626,11 @@ function paintShopContent(hitOnly){
       ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=1; roundRect(110.5,y+0.5,739,51,12); ctx.stroke();
       itemIcon(it.id,148,y+26,40);
       text(it.name,180,y+18,15,it.color,'left','600');
-      text(it.desc+' · 库存 '+meta.inv[it.id]+' · '+it.price+' 灯钱',180,y+36,12,'#aeaeb2','left');
+      text(it.desc+' · 库存 '+(meta.inv[it.id]|0)+' · '+it.price+' 灯钱',180,y+36,12,'#aeaeb2','left');
     }
     button(560,y+8,90,36,'购买',()=>{
       if(meta.coins<it.price){ Sound.hit(); return; }
-      meta.coins-=it.price; meta.inv[it.id]++; saveMeta(); Sound.click();
+      meta.coins-=it.price; meta.inv[it.id]=(meta.inv[it.id]|0)+1; saveMeta(); Sound.click();
     },true, hitOnly);
     button(660,y+8,110,36,'装入槽位',()=>{
       if((meta.inv[it.id]|0)<=0){ Sound.hit(); return; }
@@ -4269,7 +4269,7 @@ function drawHUD(){
   }
   for(let i=0;i<g.maxHearts;i++){
     const lost = i>=g.hearts;
-    const pulse = (!lost && g.hitFlash>0.4 && i===g.hearts)? (1+g.hitFlash*0.3):1;
+    const pulse = (lost && g.hitFlash>0.4 && i===g.hearts)? (1+g.hitFlash*0.3):1;
     iconHeart(36+i*26,132, pulse, !lost);
   }
   if(g.hitFlash>0.15){
