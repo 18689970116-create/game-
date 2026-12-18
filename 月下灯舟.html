@@ -1275,16 +1275,16 @@ function closeChoice(){
 function drawChoiceActor(){
   const c=CHOICES[g.choiceIdx]||{};
   const kind=c.actor||'fork';
+  // Below the left status card (ends ~y 200) and left of the choice panel (x 222).
+  const x=108, y=330;
   ctx.save();
   if(kind==='boat'||kind==='rival'){
-    const x=180,y=150;
     ctx.translate(x,y); ctx.rotate(kind==='rival'?0.15:-0.5);
     ctx.fillStyle=kind==='rival'?'#4a3038':'#3a4558'; ctx.beginPath(); ctx.moveTo(0,-34); ctx.quadraticCurveTo(20,-12,16,18); ctx.quadraticCurveTo(0,28,-16,18); ctx.quadraticCurveTo(-20,-12,0,-34); ctx.fill();
     ctx.fillStyle=kind==='rival'?'#6a4450':'#5a6a7e'; ctx.beginPath(); ctx.moveTo(0,-26); ctx.quadraticCurveTo(13,-10,11,13); ctx.quadraticCurveTo(0,21,-11,13); ctx.quadraticCurveTo(-13,-10,0,-26); ctx.fill();
     glow(0,-16,20, kind==='rival'?'rgba(220,90,80,':'rgba(220,150,80,');
     ctx.fillStyle=kind==='rival'?'#c45050':'#d4583a'; roundRect(-6,-23,12,13,3); ctx.fill();
   } else if(kind==='child'){
-    const x=170,y=168;
     ctx.translate(x,y);
     ctx.fillStyle='#4a3a48'; roundRect(-8,-6,16,22,4); ctx.fill();
     ctx.fillStyle='#2c3444'; ctx.beginPath(); ctx.arc(0,-12,6.5,0,6.28); ctx.fill();
@@ -1293,18 +1293,15 @@ function drawChoiceActor(){
     if(g.choices[g.choiceIdx]==='give') drawLantern(20,-18,false,0.4);
     else { ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=1.2; roundRect(15,-24,10,12,3); ctx.stroke(); }
   } else if(kind==='elder'){
-    const x=176,y=162;
     ctx.translate(x,y);
     ctx.fillStyle='#3a342c'; roundRect(-9,-4,18,26,4); ctx.fill();
     ctx.fillStyle='#2c3444'; ctx.beginPath(); ctx.arc(0,-12,7,0,6.28); ctx.fill();
     ctx.fillStyle='#d8c8a4'; roundRect(-2,-28,4,16,1); ctx.fill();
     glow(8,-6,14,'rgba(232,180,90,');
   } else if(kind==='festival'){
-    const x=180,y=156;
     ctx.translate(x,y);
     for(let k=0;k<3;k++) drawLantern(-28+k*28, 8-k*6, k===1, 0.42);
   } else {
-    const x=180,y=150;
     ctx.translate(x,y);
     const mg=ctx.createRadialGradient(0,0,4,0,0,60);
     mg.addColorStop(0,'rgba(210,220,235,0.35)'); mg.addColorStop(1,'rgba(210,220,235,0)');
@@ -1478,8 +1475,8 @@ function drawChoiceAskSnap(i){
   g2.clearRect(0,0,W,H);
   const prev=ctx; ctx=g2;
   const P=CHOICE_PANEL, c=CHOICES[i];
+  dimExceptStatus();
   drawChoiceActor();
-  ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fillRect(0,0,W,H);
   panel(P.x,P.y,P.w,P.h,20);
   const tag='途中抉择 '+(i+1)+' / '+CHOICES.length;
   ctx.font='600 12px '+FONT; const tw=ctx.measureText(tag).width+22;
@@ -1515,8 +1512,8 @@ function drawChoice(){
     buttons.push({x:0,y:0,w:W,h:H,fn:()=>{}});
     return;
   } else {
+    dimExceptStatus();
     drawChoiceActor();
-    ctx.fillStyle='rgba(0,0,0,0.28)'; ctx.fillRect(0,0,W,H);
     panel(P.x,P.y,P.w,P.h,20);
     const tag='途中抉择 '+(i+1)+' / '+CHOICES.length;
     ctx.font='600 12px '+FONT; const tw=ctx.measureText(tag).width+22;
@@ -3816,12 +3813,29 @@ function cgFinish(){
   cg=null; state='win'; saveMeta();
 }
 
-/* 字幕条：放在画面上方，避开底部左右操控 */
-const BANNER={x:120,y:56,w:720,h:92};
-function inBanner(p){ return banner && p.x>=BANNER.x&&p.x<=BANNER.x+BANNER.w&&p.y>=BANNER.y&&p.y<=BANNER.y+BANNER.h; }
+/* 字幕条：让开左侧状态卡（x 14–214, y 14–200）和右上角按钮 */
+const BANNER={x:228,y:56,w:552,h:84};
+function layoutBanner(){
+  BANNER.x=228;
+  BANNER.y=56;
+  BANNER.w=552;
+  BANNER.h=84;
+}
+function inBanner(p){
+  if(!banner) return false;
+  layoutBanner();
+  return p.x>=BANNER.x && p.x<=BANNER.x+BANNER.w && p.y>=BANNER.y-14 && p.y<=BANNER.y+BANNER.h;
+}
+function dimExceptStatus(){
+  // Leave the left score card, hearts, and difficulty chip undimmed.
+  ctx.fillStyle='rgba(0,0,0,0.28)';
+  ctx.fillRect(222, 0, W-222, H);
+  ctx.fillRect(0, 206, 222, H-206);
+}
 
 function drawBanner(){
   if(!banner) return;
+  layoutBanner();
   const a=Math.min(1,(banner.max-banner.life)/0.18, banner.life/0.25);
   ctx.save(); ctx.globalAlpha=Math.max(0,a);
   const B=BANNER;
@@ -3837,7 +3851,7 @@ function drawBanner(){
   text('点此关闭',B.x+B.w-16,B.y+B.h-14,11,'#8e8e93','right');
   ctx.restore();
   // exclusive hit target — registered before pads in HUD order when we skip pads
-  buttons.push({x:B.x,y:B.y,w:B.w,h:B.h,fn:()=>{ banner=null; }});
+  buttons.push({x:B.x,y:B.y-14,w:B.w,h:B.h+14,fn:()=>{ banner=null; }});
 }
 
 function drawStory(){
@@ -4266,7 +4280,8 @@ function drawHUD(){
   }
 
   // progress — if banner showing, shift progress down slightly under banner? Keep compact top-center when no banner; when banner, put progress below banner
-  const px=280,pw=400, py = banner? 160 : 18;
+  layoutBanner();
+  const px=280,pw=400, py = banner? (BANNER.y+BANNER.h+16) : 18;
   ctx.fillStyle='rgba(28,28,30,0.7)'; roundRect(px,py,pw,10,5); ctx.fill();
   const pr=Math.min(1,g.dist/GOAL);
   ctx.fillStyle='#0a84ff'; roundRect(px,py,Math.max(10,pw*pr),10,5); ctx.fill();
@@ -4866,17 +4881,21 @@ function drawTouchTutorial(){
   sbtn(L+w-96, y+8, 84, 48, '跳过', function(){ Sound.click(); finishTutorial(); }, {id:'tut-skip', font:15});
   pushBtn({x:L,y:y,w:Math.max(48,w-104),h:h,fn:function(){},defer:false,id:'tut-panel',label:''});
 }
+function touchBannerBox(){
+  const x=playRect.x+8, w=Math.max(120, playRect.w-16);
+  const y=playRect.y+8;
+  const lines=banner?wrapChars(banner.text, w-24, 14).slice(0,2):[];
+  const h=36+Math.max(1, lines.length)*18;
+  return {x,y,w,h,lines};
+}
 function drawTouchBanner(){
   if(!banner) return;
-  const L=Math.max(8, safeInsets.l+8), R=Math.max(8, safeInsets.r+8);
-  const y=playRect.y+6, w=cssW-L-R;
-  const lines=wrapChars(banner.text, w-24, 14).slice(0,2);
-  const h=34+lines.length*18;
+  const B=touchBannerBox();
   ctx.fillStyle='rgba(28,28,30,0.94)';
-  roundRect(L,y,w,h,12); ctx.fill();
-  text(banner.who+' · 点此关闭', L+12, y+14, 12, '#64d2ff', 'left', '700');
-  lines.forEach(function(ln,i){ text(ln, L+12, y+32+i*18, 14, '#f5f5f7', 'left'); });
-  pushBtn({x:L,y:y,w:w,h:h,fn:function(){ banner=null; },defer:false,id:'banner',label:'关闭字幕'});
+  roundRect(B.x,B.y,B.w,B.h,12); ctx.fill();
+  text(banner.who+' · 点此关闭', B.x+12, B.y+14, 12, '#64d2ff', 'left', '700');
+  B.lines.forEach(function(ln,i){ text(ln, B.x+12, B.y+34+i*18, 14, '#f5f5f7', 'left'); });
+  pushBtn({x:B.x,y:B.y,w:B.w,h:B.h,fn:function(){ banner=null; },defer:false,id:'banner',label:'关闭字幕'});
 }
 function drawTouchPlayChrome(withDock){
   const L=Math.max(6, safeInsets.l), R=Math.max(6, safeInsets.r), T=Math.max(6, safeInsets.t);
@@ -4894,7 +4913,8 @@ function drawTouchPlayChrome(withDock){
     if(banner && !(g.tut&&g.tut.active)) drawTouchBanner();
     if(g.tut&&g.tut.active) drawTouchTutorial();
     if(g.inCombat){
-      text('缠斗中', cssW/2, playRect.y+14, 13, '#ff6961', 'center', '700');
+      const by = (banner && !(g.tut&&g.tut.active)) ? (touchBannerBox().y+touchBannerBox().h+16) : (playRect.y+18);
+      text('缠斗中', cssW/2, by, 13, '#ff6961', 'center', '700');
     }
     drawTouchDock();
   }
