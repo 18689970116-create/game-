@@ -81,7 +81,7 @@ const expect=[
  d=>d.initial===3&&d.rapid===2&&d.second===1&&d.recharged===2,
  d=>d.coins===100&&d.hearts===2&&d.loss===0,
  d=>d.healed===2&&d.after===2&&d.max===4&&d.state==='playing'&&d.afterReturn===2,
- d=>d.dist===1234&&d.coins===207&&d.hearts===2&&d.grants.charm===1&&d.v==='1.2.3',
+ d=>d.dist===1234&&d.coins===207&&d.hearts===2&&d.grants.charm===1&&d.v==='1.2.4',
  d=>d.coins===220&&d.earned===220&&d.wins===1,
  d=>d.max<=25.001,
  d=>d.coins===101&&d.loss===4&&d.level===1&&d.floor===100&&d.remainingRisk===1
