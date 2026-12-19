@@ -1,0 +1,72 @@
+const { chromium } = require('playwright');
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+process.chdir(path.resolve(__dirname,'..'));
+const assert=require('node:assert/strict');
+const raw=fs.readFileSync('game.html','utf8');
+const srv=http.createServer((req,res)=>{if(req.url==='/game.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(raw)}else if(req.url==='/index.html'){res.setHeader('Content-Type','text/html; charset=utf-8');res.end(fs.readFileSync('index.html'))} else {res.statusCode=404;res.end()}});
+(async()=>{await new Promise(r=>srv.listen(0,'127.0.0.1',r));let url='http://127.0.0.1:'+srv.address().port+'/game.html';const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+async function page(mobile=false,viewport){let ctx=await browser.newContext({viewport:viewport|| (mobile?{width:390,height:844}:{width:1280,height:720}),isMobile:mobile,hasTouch:mobile});let p=await ctx.newPage();let errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('Failed to load resource'))errors.push(m.text())});await p.addInitScript(()=>{let cb;window.requestAnimationFrame=f=>(cb=f,1);window.__step=(n=1,delta=16.6667)=>{for(let k=0;k<n;k++){window.__now=(window.__now??performance.now())+delta;cb(window.__now)}}});await p.goto(url);await p.evaluate(()=>__step());return {p,ctx,errors}}
+async function get(p,f){return p.evaluate(f)}
+const tests=[];async function run(name,f,opts={}){let {p,ctx,errors}=await page(opts.mobile,opts.viewport);try{let data=await f(p);tests.push({name,data,errors});console.log(JSON.stringify(tests.at(-1)))}catch(e){tests.push({name,error:e.message,errors});console.log(JSON.stringify(tests.at(-1)))}finally{await ctx.close()}}
+const start=async p=>{await p.evaluate(()=>{__game.meta.tutorialDone=true;__game.start();__step();Object.assign(__game.g,{spawnT:1e8,boatSpawn:1e8,pickupSpawn:1e8,folkSpawn:1e8,objs:[],boats:[],folk:[],pickups:[]})})}
+await run('Desktop start/pause/resume, movement and fire',async p=>{await start(p);await p.keyboard.press('ArrowRight');await p.keyboard.press('f');await p.keyboard.press('p');let paused=await get(p,()=>({state:__game.state,lane:__game.g.lane,projectiles:__game.g.projectiles.length,dist:__game.g.dist}));await get(p,()=>__step(5));let still=await get(p,()=>__game.g.dist);await p.keyboard.press('p');await get(p,()=>__step(5));return {paused,still,after:await get(p,()=>({state:__game.state,dist:__game.g.dist})),ok:paused.state==='paused'&&paused.lane===2&&paused.projectiles===5&&paused.dist===still}});
+await run('Boat checks itself as obstruction',async p=>{await start(p);return get(p,()=>{let g=__game.g;let f={type:'friend',lane:1,x:480,y:100,speed:1,phase:0,bob:0,gone:false};g.boats=[f];let lanes=[f.lane];for(let k=0;k<12;k++){__step();lanes.push(f.lane)}return {lanes,switches:lanes.filter((v,k)=>k&&v!==lanes[k-1]).length,boatCount:g.boats.length}})});
+await run('Story reward double after reload',async p=>{await start(p);await get(p,()=>{__game.g.dist=1699;__game.g.node=999;__game.saveRun();__game.saveMetaNow();__game.openChoice(0)});await p.keyboard.press('1');await p.waitForTimeout(80);let first=await get(p,()=>({coins:__game.meta.coins,run:JSON.parse(localStorage.yuexia_save_v2).run.dist,choice:__game.g.choices[0]}));await p.reload();await get(p,()=>{__game.continueRun();__game.openChoice(0);__step()});await p.keyboard.press('1');await p.waitForTimeout(80);return {first,second:await get(p,()=>({coins:__game.meta.coins,choice:__game.g.choices[0],savedChoice:JSON.parse(localStorage.yuexia_save_v2).run.choices[0]}))}});
+await run('Nonfatal health and coin loss inconsistent after reload',async p=>{await start(p);await get(p,()=>{__game.meta.coins=20;__game.saveMetaNow();__game.g.inv=0;__game.saveRun();let g=__game.g;g.objs=[{type:'rock',lane:g.lane,x:g.x,y:g.y-10,hit:false}];__step()});await p.waitForTimeout(60);let hit=await get(p,()=>({hearts:__game.g.hearts,coins:__game.meta.coins,savedHearts:JSON.parse(localStorage.yuexia_save_v2).run.hearts}));await p.reload();return {hit,restored:await get(p,()=>{__game.continueRun();return {hearts:__game.g.hearts,coins:__game.meta.coins}})}});
+await run('Magnet near-center collection',async p=>{await start(p);return get(p,()=>{let g=__game.g;g.magnet=5;__step();let last=g.speed;let f={type:'lantern',lane:g.lane,x:g.x,y:g.y-last*.0166667,phase:0}; g.objs=[f];__step();return {x:String(f.x),y:String(f.y),got:f.got,lanterns:g.lanterns,dist:g.dist}})});
+await run('Win and death smoke',async p=>{await start(p);let win=await get(p,()=>{let game=__game,g=game.g;g.choices=game.CHOICES.map(c=>c.opts[0].key);g.dist=29999.99;__step();return {state:game.state,wins:game.meta.wins,runs:game.meta.runs,score:g.score,save:JSON.parse(localStorage.yuexia_save_v2).run}});await start(p);let loss=await get(p,()=>{let game=__game,g=game.g;g.hearts=1;g.inv=0;g.objs=[{type:'rock',x:g.x,y:g.y-4,lane:g.lane}];__step();return {state:game.state,hearts:g.hearts,runs:game.meta.runs,save:JSON.parse(localStorage.yuexia_save_v2).run}});return {win,loss}});
+await run('All seven choices lead to all valid endings',async p=>{await start(p);return get(p,()=>{let g=__game.g,choices=__game.CHOICES,counts={},count=0;for(let j=0;j<3**choices.length;j++){let n=j;g.choices=choices.map(c=>{let k=n%3;n=Math.floor(n/3);return c.opts[k].key});g.flags.letter=g.choices[4]==='carry'?'sealed':g.choices[4]==='read'?'read':'none';let e=__game.pickEnding();counts[e]=(counts[e]||0)+1;count++}return {count,counts,valid:Object.keys(counts).every(k=>__game.ENDINGS[k])}})});
+await run('Desktop Enter on end CG',async p=>{await start(p);await get(p,()=>{__game.beginCG('reunion');__step()});for(let k=0;k<12 && await get(p,()=>__game.state==='cg');k++)await p.keyboard.press('Enter');let a=await get(p,()=>({state:__game.state,phase:__game.cg?.phase,i:__game.cg?.i}));await p.keyboard.press('Escape');return {afterEnter:a,afterEscape:await get(p,()=>__game.state)}});
+await run('Mobile viewport buttons and tap',async p=>{await start(p);let q=await get(p,()=>({touch:__game.touch, lane:__game.g.lane}));let b=q.touch.buttons.find(b=>b.id==='lane-right');await p.touchscreen.tap(b.x+b.w/2,b.y+b.h/2);await get(p,()=>__step());let d=await get(p,()=>({lane:__game.g.lane,buttons:__game.touch.buttons}));let bounds=d.buttons.filter(b=>b.x<0||b.y<0||b.x+b.w>390.1||b.y+b.h>844.1);return {lane:d.lane,bounds,buttons:d.buttons.map(b=>b.id)}},{mobile:true});
+await run('Small landscape buttons during choice',async p=>{await start(p);return get(p,()=>{__game.openChoice(0);__step();return {buttons:__game.touch.buttons,view:[innerWidth,innerHeight]}})},{mobile:true,viewport:{width:667,height:375}});
+await run('Public helper duplicate stock',async p=>{await start(p);await get(p,()=>{__game.meta.coins=100;__game.meta.boatLevel=4;__game.meta.inv.wave=1;__game.setState('shop');__step()});return get(p,()=>({a:__game.addToCarry('wave'),b:__game.addToCarry('wave'),stock:__game.meta.inv.wave,carry:__game.meta.carry.slice()}))});
+await run('Combo timer lost when reloading',async p=>{await start(p);await get(p,()=>{Object.assign(__game.g,{combo:6,comboT:2});__game.saveRun()});await p.reload();return get(p,()=>{__game.continueRun();Object.assign(__game.g,{spawnT:1e8,boatSpawn:1e8,folkSpawn:1e8,pickupSpawn:1e8,objs:[]});__step(240);return {combo:__game.g.combo,comboT:__game.g.comboT,elapsed:4}})});
+await run('Dock visit and upgrade inconsistent after reload',async p=>{await start(p);await get(p,()=>{__game.meta.coins=200;__game.saveMetaNow();__game.g.dist=__game.RIVER_STOPS.find(s=>s.type==='yard').d;__game.saveRun();__game.tryEnterStop();__game.finishStopCg();__game.upgradeBoat()});await p.waitForTimeout(100);let before=await get(p,()=>({level:__game.meta.boatLevel,done:__game.g.stopsDone,saved:JSON.parse(localStorage.yuexia_save_v2).run.stopsDone}));await p.reload();return {before,after:await get(p,()=>{__game.continueRun();return {level:__game.meta.boatLevel,done:__game.g.stopsDone,state:__game.state}})}});
+await run('Zero lantern gift',async p=>{await start(p);await get(p,()=>{__game.g.lanterns=0;__game.openChoice(2)});await p.keyboard.press('1');return get(p,()=>({lanterns:__game.g.lanterns,choices:__game.g.choices[2],flag:__game.g.flags.gave,result:__game.g.choiceResult.line}))});
+await run('Mobile shop prevents duplicate equip via UI',async p=>{await start(p);await get(p,()=>{__game.meta.boatLevel=4;__game.meta.inv.wave=1;__game.setState('shop');__step()});let b=await get(p,()=>__game.touch.buttons.find(b=>b.id==='equip-wave'));let tap=async()=>{await p.touchscreen.tap(b.x+b.w/2,b.y+b.h/2);await get(p,()=>__step())};await tap();await tap();return get(p,()=>({carry:__game.meta.carry.slice(),stock:__game.meta.inv.wave}))},{mobile:true});
+await run('Low fps clock clamp',async p=>{await start(p);return get(p,()=>{let g=__game.g,begin=g.t;__step(100,100);return {virtualWallSeconds:10,gameSeconds:g.t-begin,dist:g.dist}})});
+await run('Mobile 320x568 small display and 568x320 landscape',async p=>{await start(p);let a=await get(p,()=>({buttons:__game.touch.buttons.filter(b=>b.id!=='banner'),view:[innerWidth,innerHeight]}));await p.setViewportSize({width:568,height:320});await get(p,()=>__step());let b=await get(p,()=>({buttons:__game.touch.buttons.filter(b=>b.id!=='banner'),view:[innerWidth,innerHeight]}));return {a,b}},{mobile:true,viewport:{width:320,height:568}});
+await run('Seven natural checkpoint transitions with accelerated distance setup',async p=>{await start(p);let rows=[];for(let j=0;j<7;j++){const r=await get(p,()=>0);let entered=await p.evaluate(j=>{let game=__game,g=game.g,d=game.CHOICES[j].d;Object.assign(g,{dist:d-27,inv:999,objs:[],boats:[],speedBlend:1,slow:0,routeMod:null,spawnT:1e8,boatSpawn:1e8,pickupSpawn:1e8});for(let k=0;k<300&&game.state==='playing';k++)__step(1,50);return {state:game.state,position:g.dist,index:g.choiceIdx,target:d}},j);await p.keyboard.press('1');await p.keyboard.press('Enter');await p.keyboard.press('Enter');await get(p,()=>__step());rows.push({...entered,selected:await p.evaluate(j=>({choice:__game.g.choices[j],state:__game.state}),j)})}let end=await get(p,()=>{__game.g.dist=29999.9;for(let n=0;n<120&&__game.state==="playing";n++)__step(1,50);return {state:__game.state,ending:__game.g.endingId,wins:__game.meta.wins}});return {rows,end}});
+await run('Ammo capacity mismatch',async p=>{return get(p,()=>{let a=__game;a.meta.boatLevel=4;a.meta.inv.wave=5;a.meta.carry=Array(5).fill("wave");a.start();return {waves:a.g.waves,documentedFormulaCapacity:3+2*a.g.runCarry.filter(x=>x==="wave").length}})});
+
+await run('Legacy 1.2.1 migration and menu shop preservation',async p=>{
+ await start(p);
+ const legacy=await get(p,()=>{Object.assign(__game.g,{dist:1234,combo:6,comboT:2});__game.meta.coins=100;__game.saveRun();let v=JSON.parse(localStorage.yuexia_save_v2);v.run.v='1.2.1';delete v.run.comboT;return v});
+ await p.addInitScript(v=>{if(!sessionStorage.migrationInjected){sessionStorage.migrationInjected='1';localStorage.yuexia_run=JSON.stringify(v.run);localStorage.yuexia_meta=JSON.stringify(v.meta);localStorage.removeItem('yuexia_save_v2')}},legacy);
+ await p.reload();
+ let first=await get(p,()=>{__game.continueRun();return {dist:__game.g.dist,combo:__game.g.combo,coins:__game.meta.coins}});
+ await get(p,()=>{__game.toMenu();__game.setState('shop');__game.meta.coins=99;__game.saveMetaNow()});
+ await p.reload();
+ return {first,after:await get(p,()=>{__game.continueRun();return {dist:__game.g.dist,combo:__game.g.combo,coins:__game.meta.coins}})};
+});
+await run('Ammo removal in dock',async p=>{await get(p,()=>{let a=__game;a.meta.boatLevel=4;a.meta.inv.wave=5;a.meta.carry=Array(5).fill('wave');a.start();a.g.dist=a.RIVER_STOPS.find(s=>s.type==='yard').d;a.tryEnterStop();a.finishStopCg();for(let k=4;k>=0;k--)a.removeFromCarry(k);a.leaveStopUI()});return get(p,()=>({waves:__game.g.waves,carry:__game.g.runCarry,state:__game.state}))});
+await run('Shield collision survives reload',async p=>{await start(p);await get(p,()=>{let g=__game.g;g.shield=true;g.inv=0;__game.saveRun();g.objs=[{type:'rock',lane:g.lane,x:g.x,y:g.y-10,hit:false}];__step()});await p.reload();return get(p,()=>{__game.continueRun();return {shield:__game.g.shield,hearts:__game.g.hearts}})});
+await browser.close();srv.close();fs.writeFileSync('test-results.json',JSON.stringify(tests,null,2));
+const expect=[
+ d=>d.ok && d.after.state==='playing' && d.after.dist>d.still,
+ d=>d.switches===0 && d.boatCount===1,
+ d=>d.first.coins===3 && d.second.coins===3 && d.second.savedChoice==='help',
+ d=>d.hit.hearts===2 && d.hit.savedHearts===2 && d.restored.hearts===2 && d.restored.coins===14,
+ d=>d.got && d.lanterns===1 && Number.isFinite(Number(d.x)) && Number.isFinite(Number(d.y)),
+ d=>d.win.wins===1 && d.win.save===null && d.loss.hearts===0 && d.loss.save===null,
+ d=>d.valid && d.count===2187 && Object.keys(d.counts).length===11,
+ d=>d.afterEnter.state==='win' && d.afterEscape==='menu',
+ d=>d.lane===2 && d.bounds.length===0,
+ d=>d.buttons.filter(b=>b.id.startsWith('choice-')&&b.id!=='choice-catch').every(b=>b.x>=0&&b.y>=0&&b.x+b.w<=d.view[0]&&b.y+b.h<=d.view[1]),
+ d=>d.a && !d.b && d.carry.length===1,
+ d=>d.combo===0 && d.comboT<=0,
+ d=>d.before.level===1 && d.after.level===1 && d.after.state==='yard' && d.after.done['yard-luoxing'],
+ d=>d.lanterns===0 && d.choices==='give' && d.flag && d.result.includes('备用灯'),
+ d=>d.carry.length===1 && d.stock===1,
+ d=>Math.abs(d.gameSeconds-10)<.01,
+ d=>[d.a,d.b].every(v=>v.buttons.every(b=>b.x>=0&&b.y>=0&&b.x+b.w<=v.view[0]&&b.y+b.h<=v.view[1])),
+ d=>d.rows.length===7 && d.rows.every((r,k)=>r.index===k&&r.state==='choice'&&r.position===r.target&&r.selected.state==='playing'&&r.selected.choice) && d.end.wins===1,
+ d=>d.waves===13 && d.waves===d.documentedFormulaCapacity,
+ d=>d.first.dist===1234&&d.first.combo===0&&d.first.coins===100&&d.after.dist===1234&&d.after.combo===0&&d.after.coins===99,
+ d=>d.waves===3 && d.carry.length===0 && d.state==='playing',
+ d=>!d.shield && d.hearts===3
+];
+let failures=0;
+tests.forEach((t,i)=>{let pass=false;try{pass=!t.error&&!t.errors.length&&expect[i](t.data)}catch{};console.log((pass?'PASS ':'FAIL ')+t.name);if(!pass)failures++});
+assert.equal(tests.length,expect.length);
+assert.equal(failures,0,'Regression failures');})().catch(e=>{console.error(e);srv.close();process.exit(1)});
