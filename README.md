@@ -146,3 +146,5 @@ Grok Bot 制作的小游戏《月下灯舟》。游戏本体是一个 HTML 文�
 | `月下灯舟.html` | 游戏本体 |
 | `README.md` | 本说明 |
 | `LICENSE` | The Unlicense |
+
+服务器和线上页面在 [`website/`](./website/)。
