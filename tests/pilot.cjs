@@ -18,13 +18,14 @@ function env(opts={},oldStorage){
  return {a,step,flush,key:k=>event('keydown',k),tap,errors,storage,start,context}
 }
 
-const sources=[{version:'current',html:fs.readFileSync('game.html','utf8')}];
+const sources=[{version:'current',html:fs.readFileSync('源码/月下灯舟.html','utf8')}];
 const base=process.argv.find(x=>x.startsWith('--baseline='));
 if(base) sources.unshift({version:base.slice(11),html:execFileSync('git',['show',base.slice(11)+':game.html'],{encoding:'utf8'})});
 const careful=process.argv.includes('--careful');
 for(const {version,html} of sources) {
- src=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')).replace(/window\.__game\s*=\s*\{/,'window.__game={physicsStep:un,choose:ft,leaveChoice:Ll,');
- if(!src.includes('physicsStep:un'))throw new Error('injection failed')
+ const hooks=version==='current'?'physicsStep:update,choose:pickChoice,leaveChoice:closeChoice,':'physicsStep:un,choose:ft,leaveChoice:Ll,';
+ src=html.slice(html.indexOf('<script>')+8,html.lastIndexOf('</script>')).replace(/window\.__game\s*=\s*\{/,'window.__game={'+hooks);
+ if(!src.includes('physicsStep:'))throw new Error('injection failed')
  for(const diff of (careful?['hard']:['easy','normal','hard'])) for(const seed of [12345,54321]){
   let {a,step,errors}=env({seed});a.meta.tutorialDone=true;a.setDiff(diff);a.start();
   for(let k=0;k<100000;k++){
