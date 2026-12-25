@@ -33,6 +33,7 @@ let dpr=1, cssW=1920, cssH=1080;
 let fieldX=0, fieldY=0, fieldS=1;
 let uiPad={left:0,right:0,top:0,bottom:0};
 const cv=document.getElementById('c'); let ctx=cv.getContext('2d',{alpha:false,desynchronized:true}); const mainCtx=ctx;
+const viewport=document.getElementById('wrap');
 const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif';
 const TITLE_FONT='"Kaiti SC","STKaiti","KaiTi","Songti SC","Noto Serif CJK SC",serif';
 const GAME_VERSION='1.3.1';
@@ -163,8 +164,8 @@ function setScrollMax(contentH, viewH){
 function showTouchToast(msg){ touchToast={msg:String(msg), until:performance.now()+1500}; }
 let performanceScale=1;
 function fit(){
-  cssW = Math.max(1, window.innerWidth||REF_W);
-  cssH = Math.max(1, window.innerHeight||REF_H);
+  cssW = Math.max(1, viewport.clientWidth||window.innerWidth||REF_W);
+  cssH = Math.max(1, viewport.clientHeight||window.innerHeight||REF_H);
   readSafeInsets();
   touchLayout = wantsTouchLayout();
   let next, bw, bh;
@@ -244,6 +245,7 @@ function cssToScreen(cx, cy){
   return {x:(px - viewOx)/viewScale, y:(py - viewOy)/viewScale};
 }
 addEventListener('resize',()=>{ fit(); });
+if(typeof ResizeObserver==='function') new ResizeObserver(()=>fit()).observe(viewport);
 addEventListener('fullscreenchange',()=>{ fit(); });
 addEventListener('orientationchange',()=>{ fit(); });
 if(window.screen && screen.orientation && screen.orientation.addEventListener){
@@ -1795,7 +1797,7 @@ function mouseFire(){
 }
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault(); Sound.init();
-  if(handleTouchPointerDown(e)){ ptr=null; syncCursor(); return; }
+  if(handleTouchPointerDown(e)){ syncCursor(); return; }
   const p=canvasPos(e);
   const isMouse = !e.pointerType || e.pointerType==='mouse';
   for(const b of buttons){ if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){ b.fn(); ptr=null; syncCursor(); return; } }
@@ -1810,8 +1812,8 @@ cv.addEventListener('pointerdown',e=>{
     return;
   }
   const sp=canvasScreenPos(e);
-  if(touchLayout && !pointInRect(sp, playRect)){ ptr=null; return; }
-  ptr={x:p.x,y:p.y,t:performance.now(),moved:false,id:e.pointerId};
+  if(ptr || (touchLayout && !pointInRect(sp, playRect))) return;
+  ptr={x:e.clientX,moved:false,id:e.pointerId};
   try{cv.setPointerCapture(e.pointerId);}catch(_){}
 });
 cv.addEventListener('pointermove',e=>{
@@ -1828,13 +1830,17 @@ cv.addEventListener('pointermove',e=>{
   }
   if(!ptr||!playControlOpen()) return;
   if(ptr.id!=null && e.pointerId!==ptr.id) return;
-  const p=canvasPos(e); const dx=p.x-ptr.x;
-  if(Math.abs(dx)>40){ const steps=Math.trunc(dx/40); moveLane(steps>0?1:-1); ptr.x+=steps*40; ptr.moved=true; }
+  const dx=e.clientX-ptr.x;
+  if(Math.abs(dx)>=32){
+    moveLane(dx>0?1:-1);
+    ptr.x=e.clientX;
+    ptr.moved=true;
+  }
 });
 cv.addEventListener('pointerup',e=>{
   if(handleTouchPointerUp(e)){ syncCursor(); return; }
   const isMouse = !e.pointerType || e.pointerType==='mouse';
-  if(isMouse){ ptr=null; syncCursor(); return; }
+  if(isMouse){ syncCursor(); return; }
   if(!ptr) return;
   if(ptr.id!=null && e.pointerId!==ptr.id) return;
   if(playControlOpen() && !ptr.moved){
@@ -1846,7 +1852,13 @@ cv.addEventListener('pointerup',e=>{
   }
   ptr=null;
 });
-cv.addEventListener('pointercancel',()=>{ptr=null; heldBtn=null; scrollDrag=null;});
+function cancelPointer(e){
+  if(ptr && ptr.id===e.pointerId) ptr=null;
+  if(heldBtn && heldBtn.id===e.pointerId) heldBtn=null;
+  if(scrollDrag && scrollDrag.id===e.pointerId) scrollDrag=null;
+}
+cv.addEventListener('pointercancel',cancelPointer);
+cv.addEventListener('lostpointercapture',cancelPointer);
 
 /* ---------------- 更新 ---------------- */
 function update(dt){
@@ -4581,19 +4593,31 @@ function drawTouchMenu(){
   const T=Math.max(8, safeInsets.t+6), B=Math.max(8, safeInsets.b+8);
   const short=cssH<430;
   const innerW=cssW-L-R;
+  const sideBySide=short && innerW>=450;
+  const gap=8;
+  const savedRun=!!peekRun();
   drawInkBackdrop(cssW,cssH);
   drawTopBtn(cssW-R-56, T, 56, 48, 'mute', function(){ Sound.init(); Sound.toggleMute(); }, 'mute');
+  const openNotes=function(){ Sound.click(); state='notes'; };
+  const startWidth=sideBySide?Math.floor((innerW-gap*2)*0.48):innerW;
+  const actionX=sideBySide?L+startWidth+gap*2:L;
+  const actionWidth=sideBySide?cssW-R-actionX:innerW;
   let y=T+(short?2:8);
   text('月下灯舟', cssW/2, y+16, short?28:36, '#f4ebd3', 'center', '700');
-  y+=short?36:48;
-  text('v'+GAME_VERSION+' · 八段河路 · 点此看更新', cssW/2, y, short?13:15, '#82c9b2', 'center');
-  pushBtn({x:Math.max(L, cssW/2-150),y:y-22,w:Math.min(300, innerW),h:48,fn:function(){ Sound.click(); state='notes'; },defer:false,id:'notes',label:'更新说明'});
-  y+=short?30:40;
-  text('元宵夜，驾一叶扁舟，顺流而下赴灯会', cssW/2, y, short?13:15, '#a6b6a5', 'center');
-  y+=short?20:26;
-  text('选择难度', cssW/2, y, 13, '#a6b6a5', 'center');
+  if(sideBySide){
+    sbtn(L,T,88,48,'更新说明',openNotes,{id:'notes',font:14});
+    y=T+70;
+  } else {
+    y+=short?44:54;
+    text('v'+GAME_VERSION+' · 八段河路 · 点此看更新', cssW/2, y, short?13:15, '#82c9b2', 'center');
+    pushBtn({x:L,y:y-20,w:innerW,h:48,fn:openNotes,defer:false,id:'notes',label:'更新说明'});
+    y+=short?36:42;
+    text('元宵夜，驾一叶扁舟，顺流而下赴灯会', cssW/2, y, short?13:15, '#a6b6a5', 'center');
+    y+=short?20:26;
+  }
+  text('选择难度', L+startWidth/2, y, 13, '#a6b6a5', 'center');
   y+=16;
-  const gap=8, dw=(innerW-gap*2)/3, dh=Math.max(48, short?52:88);
+  const dw=(startWidth-gap*2)/3, dh=short?52:88;
   DIFF_ORDER.forEach(function(id,i){
     const x=L+i*(dw+gap), d=DIFFS[id], sel=id===diffId;
     ctx.fillStyle=sel?'rgba(169,78,61,0.24)':'rgba(31,58,51,0.94)';
@@ -4607,13 +4631,16 @@ function drawTouchMenu(){
   });
   y+=dh+(short?8:12);
   const bi=boatInfo();
-  text('灯钱 '+meta.coins+' · '+bi.name+' · 槽 '+meta.carry.length+'/'+slotCount(), cssW/2, y, 13, '#e4bc61', 'center', '600');
+  text('灯钱 '+meta.coins+' · '+bi.name+' · 槽 '+meta.carry.length+'/'+slotCount(), L+startWidth/2, y, 13, '#e4bc61', 'center', '600');
   y+=short?16:22;
-  text('左右按钮换道 · 水波攻击 · 靠近后拾取或靠岸', cssW/2, y, 12, '#a6b6a5', 'center');
+  if(!sideBySide) text('左右按钮换道 · 水波攻击 · 靠近后拾取或靠岸', cssW/2, y, 12, '#a6b6a5', 'center');
   y+=short?18:24;
-  const bh=52, savedRun=!!peekRun(), need=bh*(savedRun?3:2)+8*(savedRun?2:1);
+  const bh=52, gw=(actionWidth-gap*3)/4;
+  const actionRows=gw>=48?1:2;
+  const totalRows=actionRows+(savedRun?2:1);
+  const need=bh*totalRows+gap*(totalRows-1);
   const bottomY=cssH-B-need;
-  if(bottomY-y>220){
+  if(!sideBySide && bottomY-y>160){
     ctx.save();
     ctx.translate(cssW/2, y+(bottomY-y)*0.45);
     ctx.scale(2.2,2.2);
@@ -4621,13 +4648,12 @@ function drawTouchMenu(){
     drawLantern(0,-30,true,0.62);
     ctx.restore();
   }
-  if(bottomY>y) y=bottomY;
-  if(y+need>cssH-B) y=cssH-B-need;
+  y=bottomY;
   if(savedRun){
-    sbtn(L, y, innerW, bh, '继续航行', function(){ continueRun(); }, {primary:true, id:'continue'});
+    sbtn(actionX, y, actionWidth, bh, '继续航行', function(){ continueRun(); }, {primary:true, id:'continue'});
     y+=bh+8;
   }
-  sbtn(L, y, innerW, bh, savedRun?'新开一局':'开始航行', function(){ if(savedRun) clearRun(); startFromMenu(); }, {primary:!savedRun, id:'start'});
+  sbtn(actionX, y, actionWidth, bh, savedRun?'新开一局':'开始航行', function(){ if(savedRun) clearRun(); startFromMenu(); }, {primary:!savedRun, id:'start'});
   y+=bh+8;
   const actions=[
     ['灯市','menu-shop',function(){ Sound.click(); uiReturn='menu'; state='shop'; }],
@@ -4635,13 +4661,12 @@ function drawTouchMenu(){
     ['说明','menu-help',function(){ Sound.click(); state='help'; }],
     ['教程','menu-tut',function(){ Sound.click(); startGame({forceTutorial:true}); }]
   ];
-  const gw=(innerW-gap*3)/4;
-  if(gw>=64){
-    actions.forEach(function(it,i){ sbtn(L+i*(gw+gap), y, gw, bh, it[0], it[2], {id:it[1]}); });
+  if(actionRows===1){
+    actions.forEach(function(it,i){ sbtn(actionX+i*(gw+gap), y, gw, bh, it[0], it[2], {id:it[1]}); });
   } else {
-    const gw2=(innerW-gap)/2;
+    const gw2=(actionWidth-gap)/2;
     actions.forEach(function(it,i){
-      sbtn(L+(i%2)*(gw2+gap), y+Math.floor(i/2)*(bh+8), gw2, bh, it[0], it[2], {id:it[1]});
+      sbtn(actionX+(i%2)*(gw2+gap), y+Math.floor(i/2)*(bh+8), gw2, bh, it[0], it[2], {id:it[1]});
     });
   }
 }
@@ -4652,15 +4677,18 @@ function drawTouchStory(){
   text('序章 · 灯未亮', L, T+18, 20, '#f4ebd3', 'left', '700');
   text((story.i+1)+' / '+STORY_OPEN.length, cssW/2, T+18, 13, '#a6b6a5', 'center');
   sbtn(cssW-R-88, T, 88, 48, '跳过', function(){ storySkip(); }, {id:'story-skip'});
-  const cardY=Math.max(T+64, cssH*0.34);
-  const cardX=L, cardW=cssW-L-R, cardH=Math.max(120, cssH-cardY-B-68);
+  const short=cssH<430;
+  const cardY=short?T+60:Math.max(T+64, cssH*0.34);
+  const cardX=L, cardW=cssW-L-R, cardH=Math.max(0, cssH-cardY-B-64);
   ctx.fillStyle='rgba(28,28,30,0.96)';
   roundRect(cardX, cardY, cardW, cardH, 16); ctx.fill();
   const cur=STORY_OPEN[story.i];
   text(cur.who, cardX+18, cardY+24, 15, '#82c9b2', 'left', '700');
   const shown=cur.text.slice(0, Math.floor(story.chars));
-  wrapChars(shown, cardW-36, 17).slice(0,8).forEach(function(ln,i){
-    text(ln, cardX+18, cardY+54+i*26, 17, '#f4ebd3', 'left');
+  const font=short?16:17, lineHeight=short?22:26;
+  const lines=Math.max(0, 1+Math.floor((cardH-86)/lineHeight));
+  wrapChars(shown, cardW-36, font).slice(0,lines).forEach(function(ln,i){
+    text(ln, cardX+18, cardY+54+i*lineHeight, font, '#f4ebd3', 'left');
   });
   text(story.chars>=cur.text.length?'点下方继续':'', cardX+18, cardY+cardH-18, 12, '#a6b6a5', 'left');
   pushBtn({x:cardX,y:cardY,w:cardW,h:cardH,fn:function(){ storyNext(); },defer:false,id:'story-card',label:'继续'});

@@ -52,6 +52,65 @@ await run('Completion reward capped independently of score',async p=>{await star
 await run('Drifting log stays inside its assigned lane',async p=>{await start(p);return get(p,()=>{let a=__game,g=a.g;g.node=999;g.inv=100;let log={type:'log',lane:0,x:a.lanes[0],y:-100,drift:1,phase:0};g.objs=[log];let max=0;for(let k=0;k<120;k++){__step();max=Math.max(max,Math.abs(log.x-a.lanes[0]));}return {max}})});
 await run('Spent run coins cannot expose banked coins to damage',async p=>{await get(p,()=>{let a=__game;a.meta.coins=100;a.start();let g=a.g;a.meta.coins=170;g.coinGain=70;g.dist=a.RIVER_STOPS.find(s=>s.type==='yard').d;a.tryEnterStop();a.finishStopCg();a.upgradeBoat();a.leaveStopUI();g.inv=0;g.node=999;g.objs=[{type:'rock',lane:g.lane,x:g.x,y:g.y-4,hit:false}];__step();return true});return get(p,()=>({coins:__game.meta.coins,loss:__game.g.coinLoss,level:__game.meta.boatLevel,floor:__game.g.bankFloor,remainingRisk:__game.collisionCost(false,0)}))});
 await run('NPC heading follows travel and attack direction',async p=>{await start(p);return get(p,()=>{const a=__game,g=a.g;g.inv=100;const friend={type:'friend',lane:0,x:a.lanes[1],y:100,phase:0,speed:.7,hp:0,gone:false};g.boats=[friend];__step(12);const left=Math.sin(friend.heading)<0;friend.lane=2;__step(30);const right=Math.sin(friend.heading)>0;const rival={type:'rival',lane:1,x:a.lanes[1],y:g.y-200,phase:1,speed:.75,hp:5,maxHp:5,touch:1,gone:false,ai:'warn',attack:'ram',timer:2,targetX:a.lanes[2],targetY:g.y,turns:0};g.boats=[rival];__step(30);const aim=Math.sin(rival.heading)>0&&Math.cos(rival.heading)<0;rival.ai='ram';rival.timer=1.6;__step(12);const charge=Math.sin(rival.heading)>0;rival.ai='recover';rival.timer=2;rival.y=g.y-70;__step(30);return {left,right,aim,charge,retreat:Math.cos(rival.heading)>.8}})});
+await run('Saved-run menu remains tappable in compact landscape',async p=>{
+  await start(p);
+  const buttons=await get(p,()=>{
+    const root=document.documentElement.style;
+    root.setProperty('--sat-l','40px');
+    root.setProperty('--sat-r','24px');
+    root.setProperty('--sat-b','16px');
+    __game.fit();
+    __game.toMenu();
+    __step(2);
+    return __game.touch.buttons;
+  });
+  for(const button of buttons){
+    assert(button.x>=48 && button.y>=0 && button.x+button.w<=536.01 && button.y+button.h<=296.01);
+    assert(button.w>=48 && button.h>=48);
+  }
+  for(const [i,first] of buttons.entries()){
+    for(const second of buttons.slice(i+1)){
+      assert(first.x+first.w<=second.x || second.x+second.w<=first.x ||
+        first.y+first.h<=second.y || second.y+second.h<=first.y, `${first.id} overlaps ${second.id}`);
+    }
+  }
+  const tap=async id=>{
+    const button=buttons.find(button=>button.id===id);
+    assert(button, `missing ${id}`);
+    await p.touchscreen.tap(button.x+button.w/2,button.y+button.h/2);
+    await get(p,()=>__step());
+  };
+  await tap('diff-hard');
+  assert.equal(await get(p,()=>__game.diff),'hard');
+  await tap('continue');
+  assert.equal(await get(p,()=>__game.state),'playing');
+  return {ok:true};
+},{mobile:true,viewport:{width:568,height:320}});
+
+await run('Second finger can fire without interrupting a river swipe',async p=>{
+  await start(p);
+  return get(p,()=>{
+    const game=__game;
+    const canvas=document.querySelector('canvas');
+    const {play,buttons}=game.touch;
+    const fire=buttons.find(button=>button.id==='fire');
+    const startX=play.x+play.w/2;
+    const startY=play.y+play.h/2;
+    const send=(type,id,x,y)=>canvas.dispatchEvent(new PointerEvent(type,{
+      pointerType:'touch',pointerId:id,clientX:x,clientY:y,bubbles:true
+    }));
+    const before={waves:game.g.waves,lane:game.g.lane};
+    send('pointerdown',1,startX,startY);
+    send('pointerdown',2,fire.x+fire.w/2,fire.y+fire.h/2);
+    send('pointercancel',2,fire.x+fire.w/2,fire.y+fire.h/2);
+    send('pointermove',1,startX+20,startY);
+    const jitter=game.g.lane;
+    send('pointermove',1,startX+35,startY);
+    send('pointerup',1,startX+35,startY);
+    return {before,jitter,lane:game.g.lane,waves:game.g.waves};
+  });
+},{mobile:true,viewport:{width:568,height:320}});
+
 await browser.close();srv.close();fs.writeFileSync('test-results.json',JSON.stringify(tests,null,2));
 const expect=[
  d=>d.ok && d.after.state==='playing' && d.after.dist>d.still,
@@ -86,7 +145,9 @@ const expect=[
  d=>d.coins===220&&d.earned===220&&d.wins===1,
  d=>d.max<=25.001,
  d=>d.coins===101&&d.loss===4&&d.level===1&&d.floor===100&&d.remainingRisk===1,
- d=>d.left&&d.right&&d.aim&&d.charge&&d.retreat
+ d=>d.left&&d.right&&d.aim&&d.charge&&d.retreat,
+ d=>d.ok,
+ d=>d.jitter===d.before.lane&&d.lane===d.before.lane+1&&d.waves===d.before.waves-1
 ];
 let failures=0;
 tests.forEach((t,i)=>{let pass=false;try{pass=!t.error&&!t.errors.length&&expect[i](t.data)}catch{};console.log((pass?'PASS ':'FAIL ')+t.name);if(!pass)failures++});
