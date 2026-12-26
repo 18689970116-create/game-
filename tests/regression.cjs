@@ -111,6 +111,25 @@ await run('Second finger can fire without interrupting a river swipe',async p=>{
   });
 },{mobile:true,viewport:{width:568,height:320}});
 
+await run('Desktop keeps mouse and keyboard controls in a narrow window with touchscreen hardware',async p=>{
+  await start(p);
+  const layout=()=>get(p,()=>({touch:__game.touchLayout,buttons:__game.touch.buttons.length}));
+  assert(await get(p,()=>matchMedia('(pointer: fine)').matches));
+  assert.deepEqual(await layout(),{touch:false,buttons:0});
+  await get(p,()=>{
+    Object.defineProperty(navigator,'maxTouchPoints',{value:10,configurable:true});
+    __game.fit();
+    __step(2);
+  });
+  assert.deepEqual(await layout(),{touch:false,buttons:0});
+  await p.setViewportSize({width:390,height:844});
+  await get(p,()=>__step(2));
+  assert.deepEqual(await layout(),{touch:false,buttons:0});
+  await p.keyboard.press('ArrowRight');
+  assert.equal(await get(p,()=>__game.g.lane),2);
+  return {ok:true};
+},{viewport:{width:700,height:420}});
+
 await browser.close();srv.close();fs.writeFileSync('test-results.json',JSON.stringify(tests,null,2));
 const expect=[
  d=>d.ok && d.after.state==='playing' && d.after.dist>d.still,
@@ -147,7 +166,8 @@ const expect=[
  d=>d.coins===101&&d.loss===4&&d.level===1&&d.floor===100&&d.remainingRisk===1,
  d=>d.left&&d.right&&d.aim&&d.charge&&d.retreat,
  d=>d.ok,
- d=>d.jitter===d.before.lane&&d.lane===d.before.lane+1&&d.waves===d.before.waves-1
+ d=>d.jitter===d.before.lane&&d.lane===d.before.lane+1&&d.waves===d.before.waves-1,
+ d=>d.ok
 ];
 let failures=0;
 tests.forEach((t,i)=>{let pass=false;try{pass=!t.error&&!t.errors.length&&expect[i](t.data)}catch{};console.log((pass?'PASS ':'FAIL ')+t.name);if(!pass)failures++});

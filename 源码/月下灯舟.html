@@ -76,6 +76,7 @@ function updateFieldMetrics(){
   }
 }
 let touchLayout=false;
+const primaryCoarsePointer=typeof matchMedia==='function'?matchMedia('(pointer: coarse)'):null;
 let safeInsets={l:0,t:0,r:0,b:0};
 let playRect={x:0,y:0,w:1920,h:1080};
 let panelScroll=0, panelScrollMax=0, panelScrollKey='';
@@ -93,19 +94,7 @@ function readSafeInsets(){
   safeInsets={l:l,t:t,r:r,b:b};
 }
 function wantsTouchLayout(){
-  const w=cssW, h=cssH, shortSide=Math.min(w,h), longSide=Math.max(w,h);
-  let coarse=false;
-  try{
-    if(window.matchMedia){
-      coarse=matchMedia('(pointer: coarse)').matches || matchMedia('(hover: none)').matches;
-    }
-  }catch(e){}
-  if((navigator.maxTouchPoints||0)>0) coarse=true;
-  const portraitPhone=h>w*1.05 && w<980;
-  const landscapePhone=w>=h && h<=520 && w<1200;
-  if(portraitPhone || landscapePhone || shortSide<=560) return true;
-  if(coarse && shortSide<900 && longSide<1400) return true;
-  return false;
+  return primaryCoarsePointer?.matches ?? ((navigator.maxTouchPoints||0)>0);
 }
 let touchFieldMode='';
 function layoutTouchField(){
@@ -245,6 +234,7 @@ function cssToScreen(cx, cy){
   return {x:(px - viewOx)/viewScale, y:(py - viewOy)/viewScale};
 }
 addEventListener('resize',()=>{ fit(); });
+primaryCoarsePointer?.addEventListener?.('change',fit);
 if(typeof ResizeObserver==='function') new ResizeObserver(()=>fit()).observe(viewport);
 addEventListener('fullscreenchange',()=>{ fit(); });
 addEventListener('orientationchange',()=>{ fit(); });
