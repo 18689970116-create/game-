@@ -152,9 +152,9 @@ Grok Bot 制作的小游戏《月下灯舟》。游戏本体是一个 HTML 文�
 
 ## 许可证
 
-本项目有权授权的新增内容自本次许可变更起采用 [MITNC-1.1（MIT + No Capture）](./LICENSE)。它是源代码可见许可证，对符合第 2 节所列条件的主体保留权利。许可证模板来自 [the-shop/mitnc v1.1](https://github.com/the-shop/mitnc/blob/v1.1/LICENSE)。
+本项目有权授权的新增内容自本次许可变更起采用 [MIT + No Claude（MITNC-1.0）](./LICENSE)。该许可证对 Anthropic 及其关联方的授权限制见第 2 节。 [上游冻结版原文](https://github.com/the-shop/mitnc/blob/8dea197056e82416279401cd7223d6ff8ad0f198/versions/MITNC-1.0/LICENSE)
 
-此前发布的内容继续适用各自发布时的授权条款。 [MIT-FC 1.0 原文](https://github.com/18689970116-create/game-/blob/50cd3b1ced9316bcc12ac48b805cad355cfbaed5/LICENSE) · [The Unlicense 原文](https://github.com/18689970116-create/game-/blob/3b46d026bf3a722b516e429aa2273cdabf169ca0/LICENSE)
+此前发布的内容继续适用各自发布时的授权条款。 [MITNC-1.1 原文](https://github.com/18689970116-create/game-/blob/715921a41e4e8aeb38ffa608aa2e65162072c52c/LICENSE) · [MIT-FC 1.0 原文](https://github.com/18689970116-create/game-/blob/50cd3b1ced9316bcc12ac48b805cad355cfbaed5/LICENSE) · [The Unlicense 原文](https://github.com/18689970116-create/game-/blob/3b46d026bf3a722b516e429aa2273cdabf169ca0/LICENSE)
 
 ## 文件
 
@@ -165,4 +165,4 @@ Grok Bot 制作的小游戏《月下灯舟》。游戏本体是一个 HTML 文�
 | `game.html` | 供入口页打开的游戏，内容与下面的文件相同 |
 | `月下灯舟.html` | 游戏本体 |
 | `README.md` | 本说明 |
-| `LICENSE` | MITNC-1.1 |
+| `LICENSE` | MIT + No Claude（MITNC-1.0） |
