@@ -36,8 +36,10 @@ const cv=document.getElementById('c'); let ctx=cv.getContext('2d',{alpha:false,d
 const viewport=document.getElementById('wrap');
 const FONT='-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","PingFang SC","Hiragino Sans GB","Helvetica Neue",sans-serif';
 const TITLE_FONT='"Kaiti SC","STKaiti","KaiTi","Songti SC","Noto Serif CJK SC",serif';
-const GAME_VERSION='1.3.1';
+const GAME_VERSION='1.3.2';
 const RELEASE_NOTES=[
+  '鼠标指针常显；争流船出现更频繁；每 2000 米交替设置灯市和船厂。',
+  '购买道具时显示结果；缠斗开始时礁石不再突然消失。',
   '以 60 帧为目标优化模型缓存、离屏绘制和手机分辨率。河上船只会随追击、避让、冲撞和撤退的实际航向平滑转身。',
   '青绿山水、朱砂灯笼、黛瓦白墙与金石色界面。',
   '灯舟、争流船、灯笼、礁石、莲花、村舍和岸景均使用带光照的三维网格。',
@@ -519,7 +521,7 @@ function spawnRiverBoat(){
   const st=stageAt(g.dist);
   let rivalChance=(st.rival!=null?st.rival:0.28)+Math.min(0.07,cycleRank()*0.012);
   if(g.routeMod && g.dist<g.routeMod.until && g.routeMod.rival!=null) rivalChance=g.routeMod.rival;
-  const rival=Math.random()<Math.min(0.65,rivalChance*balanceProfile().rival) && g.boats.filter(b=>b.type==='rival'&&!b.gone).length<2;
+  const rival=Math.random()<Math.min(0.65,rivalChance*balanceProfile().rival*1.25) && g.boats.filter(b=>b.type==='rival'&&!b.gone).length<2;
   const order=[0,1,2].filter(l=>rival||l!==g.lane).sort(()=>Math.random()-0.5);
   let lane=order[0];
   for(const l of order){ if(laneFreeAt(l,-80,100)){ lane=l; break; } }
@@ -718,7 +720,7 @@ function activeStop(){
 }
 function tryEnterStop(){
   if(state!=='playing'||!g) return;
-  const s=g.nearStop||activeStop();
+  const s=activeStop();
   if(!s) return;
   Sound.init();
   banner=null;
@@ -988,10 +990,6 @@ function updateTutorial(dt){
     g.tut._pending=false;
     advanceTutorial();
   }
-  // keep practice calm — only scan when something could be near
-  if((Perf._frame|0)%4===0){
-    g.objs=g.objs.filter(o=>!['rock','log','whirl'].includes(o.type) || o.y<g.y-320);
-  }
   if(st.need==='attack') g.waves=Math.max(g.waves,1);
   if(g.tut.spawnPickup && !g.pickups.some(p=>!p.got && p.tut)){
     // if they missed, respawn once ahead
@@ -1071,15 +1069,24 @@ function choiceBtnRect(i){
   return {x:CHOICE_PANEL.x+18+i*(bw+gap), y:CHOICE_PANEL.y+150, w:bw, h:100};
 }
 const RIVER_STOPS=[
-  {id:'shop-qingxi', d:3100, type:'shop', name:'青溪灯市', prompt:'靠岸进灯市', hint:'下船采购心意'},
-  {id:'yard-luoxing', d:7000, type:'yard', name:'落星船厂', prompt:'驶入船厂', hint:'把小舟开进船坞'},
-  {id:'shop-dukou', d:8600, type:'shop', name:'渡口灯市', prompt:'靠岸进灯市', hint:'灯市渡的摊子还亮着'},
-  {id:'yard-shiliang', d:15800, type:'yard', name:'石梁船厂', prompt:'驶入船厂', hint:'峡口的船坞可以修船'},
-  {id:'shop-wusan', d:24200, type:'shop', name:'雾散灯摊', prompt:'靠岸进灯市', hint:'雾薄的地方还有一档灯摊'},
-];
+  {id:'shop-qingxi', type:'shop', name:'青溪灯市'},
+  {id:'yard-luoxing', type:'yard', name:'落星船厂'},
+  {id:'shop-liuwan', type:'shop', name:'柳湾灯摊'},
+  {id:'yard-dukou', type:'yard', name:'渡口船厂'},
+  {id:'shop-dukou', type:'shop', name:'渡口灯市'},
+  {id:'yard-luhua', type:'yard', name:'芦花船坞'},
+  {id:'shop-luhua', type:'shop', name:'芦花灯摊'},
+  {id:'yard-shiliang', type:'yard', name:'石梁船厂'},
+  {id:'shop-shiliang', type:'shop', name:'峡口灯市'},
+  {id:'yard-zhengliu', type:'yard', name:'争流渡船厂'},
+  {id:'shop-zhengliu', type:'shop', name:'争流渡灯市'},
+  {id:'yard-wusuo', type:'yard', name:'雾锁江船坞'},
+  {id:'shop-wusan', type:'shop', name:'雾散灯摊'},
+  {id:'yard-denghui', type:'yard', name:'灯会船厂'},
+].map((stop,index)=>({...stop,d:(index+1)*2000,prompt:stop.type==='shop'?'靠岸进灯市':'驶入船厂'}));
 const AMBUSHES=[
   {d:4500, n:2, who:'旁白', text:'落星滩的水面上，两艘红篷船并排挡了过来。'},
-  {d:12000, n:2, who:'旁白', text:'芦花荡里忽然窜出争流船，桨声压过了虫鸣。'},
+  {d:12400, n:2, who:'旁白', text:'芦花荡里忽然窜出争流船，桨声压过了虫鸣。'},
   {d:19600, n:3, who:'阿川', text:'「挡我的人，今晚都得让开。」三艘红篷堵住了江面。'},
   {d:25200, n:2, who:'旁白', text:'雾散开的地方，还有两艘争流船守着。'},
 ];
@@ -1102,10 +1109,10 @@ function rivalStats(){
 }
 let uiReturn='menu'; // shop/yard return target
 let stopCg=null;
-function clearChoiceSurroundings(){
+function clearChoiceSurroundings(keepHazards=false){
   if(!g) return;
   // No enemies / obstacles while a story choice is open
-  g.objs=(g.objs||[]).filter(o=>!['rock','log','whirl'].includes(o.type));
+  if(!keepHazards) g.objs=g.objs.filter(o=>!['rock','log','whirl'].includes(o.type));
   g.boats=(g.boats||[]).filter(b=>b.type!=='rival');
   g.projectiles=[];
   g.inCombat=false;
@@ -1563,7 +1570,7 @@ function moveLane(dir){
 
 function peekRun(){
   const data=savedRun;
-  if(!data||![GAME_VERSION,'1.3.0','1.2.5','1.2.4','1.2.3','1.2.2','1.2.1','1.2.0'].includes(data.v)||!Number.isFinite(data.dist)||data.dist<0||data.dist>=GOAL||!Number.isFinite(data.hearts)||data.hearts<=0)return null;
+  if(!data||![GAME_VERSION,'1.3.1','1.3.0','1.2.5','1.2.4','1.2.3','1.2.2','1.2.1','1.2.0'].includes(data.v)||!Number.isFinite(data.dist)||data.dist<0||data.dist>=GOAL||!Number.isFinite(data.hearts)||data.hearts<=0)return null;
   if(!Array.isArray(data.choices)||data.choices.length!==CHOICES.length)return null;
   return data;
 }
@@ -1773,11 +1780,6 @@ function playControlOpen(){
   if(state!=='playing' || !g) return false;
   return true;
 }
-function syncCursor(){
-  const hide = mousePlay && playControlOpen() && !(g && g.tut && g.tut.active);
-  const want = hide ? 'none' : 'pointer';
-  if(cv.style.cursor !== want) cv.style.cursor = want;
-}
 function mouseFire(){
   if(!playControlOpen()) return;
   if(g.waves<=0){ floatText(g.x,g.y-64,'没有水波了','#a6b6a5',14); return; }
@@ -1787,10 +1789,10 @@ function mouseFire(){
 }
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault(); Sound.init();
-  if(handleTouchPointerDown(e)){ syncCursor(); return; }
+  if(handleTouchPointerDown(e)) return;
   const p=canvasPos(e);
   const isMouse = !e.pointerType || e.pointerType==='mouse';
-  for(const b of buttons){ if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){ b.fn(); ptr=null; syncCursor(); return; } }
+  for(const b of buttons){ if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h){ b.fn(); ptr=null; return; } }
   if(state==='story'){ storyNext(); return; }
   if(state==='cg'){ cgAdvance(); return; }
   if(!playControlOpen()) { ptr=null; return; }
@@ -1798,7 +1800,6 @@ cv.addEventListener('pointerdown',e=>{
     if(e.button!==0) return;
     mousePlay=true;
     mouseFire();
-    syncCursor();
     return;
   }
   const sp=canvasScreenPos(e);
@@ -1810,12 +1811,11 @@ cv.addEventListener('pointermove',e=>{
   if(handleTouchPointerMove(e)) return;
   const isMouse = !e.pointerType || e.pointerType==='mouse';
   if(isMouse){
-    if(!playControlOpen()){ syncCursor(); return; }
+    if(!playControlOpen()) return;
     const p=canvasPos(e);
     mousePlay=true;
     g.mouseSteer=true;
     g.mouseX=p.x;
-    syncCursor();
     return;
   }
   if(!ptr||!playControlOpen()) return;
@@ -1828,9 +1828,9 @@ cv.addEventListener('pointermove',e=>{
   }
 });
 cv.addEventListener('pointerup',e=>{
-  if(handleTouchPointerUp(e)){ syncCursor(); return; }
+  if(handleTouchPointerUp(e)) return;
   const isMouse = !e.pointerType || e.pointerType==='mouse';
-  if(isMouse){ syncCursor(); return; }
+  if(isMouse) return;
   if(!ptr) return;
   if(ptr.id!=null && e.pointerId!==ptr.id) return;
   if(playControlOpen() && !ptr.moved){
@@ -1892,16 +1892,7 @@ function update(dt){
   g.inCombat = g.boats.some(b=>b.type==='rival' && !b.gone && b.ai!=='leave' && Math.abs(b.y-g.y)<280) || g.projectiles.some(p=>p.enemy&&p.life>0);
   let slowF = g.slow>0?0.55:1;
   if(g.nearStop) slowF *= 0.42;
-  if(g.inCombat){
-    slowF *= 0.48;
-    // clear obstacles during combat for readability
-    g.objs = g.objs.filter(o=>{
-      if(['rock','log','whirl'].includes(o.type)){
-        if(Math.abs(o.y-g.y)<260) return false;
-      }
-      return true;
-    });
-  }
+  if(g.inCombat) slowF *= 0.48;
   const prog=Math.min(1,g.dist/GOAL);
   const cs=cycleScale();
   // Base 1x travel is 70% of the original curve; shop/yard/combat slowdowns stay relative
@@ -1921,7 +1912,7 @@ function update(dt){
   let approach=-1;
   const quiet=choiceQuietIndex();
   if(quiet>=0){
-    clearChoiceSurroundings();
+    clearChoiceSurroundings(true);
     const landmark=CHOICES[quiet].d;
     if(g.dist>=landmark-CHOICE_SLOW_DIST) approach=quiet;
   }
@@ -1982,11 +1973,12 @@ function update(dt){
     if(g.ripples.length<5) g.ripples.push({x:g.x,y:g.y+35,r:12,life:0.65});
   }
   // travelers on the river and banks
+  const practicing=!!g.tut?.active;
   g.boatSpawn-=dt;
   if(g.boatSpawn<=0){
-    const quietBoat=choiceQuietIndex()>=0;
-    if(!g.nearStop && !quietBoat) spawnRiverBoat();
-    g.boatSpawn=(g.nearStop||quietBoat?4.5:2.2)+Math.random()*2.2 - Math.min(0.8,cycleRank()*0.08);
+    const quietBoat=practicing||g.nearStop||choiceQuietIndex()>=0;
+    if(!quietBoat) spawnRiverBoat();
+    g.boatSpawn=quietBoat?0.6:1.8+Math.random()*1.7-Math.min(0.65,cycleRank()*0.065);
   }
   g.folkSpawn-=dt;
   if(g.folkSpawn<=0){ spawnBankFolk(); g.folkSpawn=0.9+Math.random()*1.4; }
@@ -2121,7 +2113,7 @@ function update(dt){
     const quietSpawn=choiceQuietIndex()>=0;
     if(g.inCombat || quietSpawn){
       g.spawnT=(420+Math.random()*80)*D().gap*cs.gap; // skip hazard rows in combat or before a choice
-    } else if(nearStopZone){
+    } else if(nearStopZone || practicing){
       // sparse lanterns only
       const free=[0,1,2].sort(()=>Math.random()-0.5);
       for(let i=0;i<2;i++){
@@ -2173,6 +2165,10 @@ function update(dt){
       }
       continue;
     }
+    if(quiet>=0){
+      o.fade=Math.max(0,(o.fade??1)-dt/0.55);
+      continue;
+    }
     if(o.hit||g.inv>0) continue;
     let hit=false;
     if(o.type==='rock') hit=Math.hypot((bx-o.x)/1.0,(by-4-o.y)/0.9)<44;
@@ -2197,7 +2193,7 @@ function update(dt){
       }
     }
   }
-  g.objs=g.objs.filter(o=>o.y<H+80 && !o.got);
+  g.objs=g.objs.filter(o=>o.y<H+80 && !o.got && o.fade!==0);
 
   const drag=Math.exp(-3*dt);
   for(const p of g.parts){ p.x+=p.vx*dt; p.y+=p.vy*dt+dy*0.65; p.vx*=drag; p.vy*=drag; p.life-=dt; }
@@ -2227,12 +2223,12 @@ function update(dt){
     if(!g.floats.some(f=>f.text===msg)) floatText(W/2, 250, msg, '#e4bc61', 18);
     Sound.checkpoint();
   }
-  if(choiceQuietIndex()<0 && g.pendingAmbush && g.dist>=g.pendingAmbush.d){
+  if(!practicing && !g.nearStop && choiceQuietIndex()<0 && g.pendingAmbush && g.dist>=g.pendingAmbush.d){
     const a=g.pendingAmbush; g.pendingAmbush=null;
     spawnRivalGroup(a.n||2);
     showBanner('旁白', a.text, 3.6);
   }
-  if(choiceQuietIndex()<0 && g.ambushI<AMBUSHES.length && g.dist>=AMBUSHES[g.ambushI].d){
+  if(!practicing && !g.nearStop && choiceQuietIndex()<0 && g.ambushI<AMBUSHES.length && g.dist>=AMBUSHES[g.ambushI].d){
     const a=AMBUSHES[g.ambushI++];
     spawnRivalGroup(a.n||2);
     showBanner(a.who, a.text, 3.6);
@@ -3216,6 +3212,7 @@ function drawCoinFX(){
 function drawObjects(){
   for(const o of g.objs){
     if(o.y<-65||o.y>H+65) continue;
+    if(o.fade!=null){ ctx.save(); ctx.globalAlpha*=o.fade; }
     const bob=Math.sin(time*3+o.phase)*3;
     if(o.type==='lantern'||o.type==='gold'){
       drawLantern(o.x,o.y+bob,o.type==='gold',o.type==='gold'?1.08:1);
@@ -3241,6 +3238,7 @@ function drawObjects(){
       glow(o.x,o.y+bob,32,color);
       drawModel(model,o.x,o.y+bob,1,time*0.45+o.phase,true);
     }
+    if(o.fade!=null) ctx.restore();
   }
 }
 
@@ -3632,6 +3630,23 @@ function drawCarrySlots(cx, cy, interactive, hitOnly){
   if(!hitOnly) text('携带槽 '+meta.carry.length+' / '+slots+(interactive?'（点槽卸下）':''),cx,cy+34,12,'#a6b6a5');
 }
 let _shopSnap=null, _shopKey='';
+let shopNotice=null;
+function purchaseShopItem(item){
+  const bought=meta.coins>=item.price;
+  if(bought){
+    spendCoins(item.price);
+    meta.inv[item.id]=(meta.inv[item.id]|0)+1;
+    saveMeta();
+    Sound.purchase();
+  } else Sound.deny();
+  const message=bought?'已购买'+item.name+'，可装入携带槽':'购买'+item.name+'还差 '+(item.price-meta.coins)+' 灯钱';
+  shopNotice={message,color:bought?'#b8e8d0':'#ffa795',until:performance.now()+3500};
+}
+function drawShopNotice(x,y,size){
+  if(shopNotice && performance.now()<shopNotice.until){
+    text(shopNotice.message,x,y,size,shopNotice.color,'center','600');
+  }
+}
 function shopVisualKey(){
   return [meta.coins, meta.boatLevel, uiReturn, meta.carry.join(','), SHOP.map(it=>it.id+':'+(meta.inv[it.id]|0)).join(',')].join('|');
 }
@@ -3656,10 +3671,7 @@ function paintShopContent(hitOnly){
       text(it.name,180,y+18,15,it.color,'left','600');
       text(it.desc+' · 库存 '+(meta.inv[it.id]|0)+' · '+it.price+' 灯钱',180,y+36,12,'#aeaeb2','left');
     }
-    button(560,y+8,90,36,'购买',()=>{
-      if(meta.coins<it.price){ Sound.deny(); return; }
-      spendCoins(it.price); meta.inv[it.id]=(meta.inv[it.id]|0)+1; saveMeta(); Sound.purchase();
-    },true, hitOnly);
+    button(560,y+8,90,36,'购买',()=>purchaseShopItem(it),true,hitOnly);
     button(660,y+8,110,36,'装入槽位',()=>{
       if((meta.inv[it.id]|0)<=0){ Sound.deny(); return; }
       const carried=meta.carry.filter(x=>x===it.id).length;
@@ -3697,6 +3709,7 @@ function drawShop(){
   }
   ctx.drawImage(_shopSnap, 0, 0);
   paintShopContent(true);
+  drawShopNotice(W/2,600,16);
 }
 let _yardSnap=null, _yardKey='';
 function yardVisualKey(){
@@ -4748,7 +4761,7 @@ function drawTouchShop(){
   text('灯市', L, T+16, 26, '#f4ebd3', 'left', '700');
   text('灯钱 '+meta.coins, cssW-R, T+16, 16, '#e4bc61', 'right', '700');
   text('购买入库，再点「装入」。点携带槽可卸下。', L, T+42, 13, '#a6b6a5', 'left');
-  const top=T+62, footer=60;
+  const top=T+62, footer=84;
   const view={x:L,y:top,w:cssW-L-R,h:Math.max(80, cssH-top-footer-B)};
   const slot=56, slots=slotCount(), carryH=92, rowH=118;
   setScrollMax(carryH+SHOP.length*rowH, view.h);
@@ -4780,10 +4793,7 @@ function drawTouchShop(){
     const desc=wrapChars(it.desc+' · 库存 '+(meta.inv[it.id]|0)+' · '+it.price+' 灯钱', w-68, 12)[0]||'';
     text(desc, x+52, y+40, 12, '#c7c7cc', 'left');
     const gap=8, bw=(w-16-gap*2)/3, by=y+rowH-60;
-    sbtn(x+8, by, bw, 48, '购买', function(){
-      if(meta.coins<it.price){ Sound.deny(); showTouchToast('灯钱不够'); return; }
-      spendCoins(it.price); meta.inv[it.id]=(meta.inv[it.id]|0)+1; saveMeta(); Sound.purchase();
-    }, {primary:true, defer:true, id:'buy-'+it.id});
+    sbtn(x+8, by, bw, 48, '购买', ()=>purchaseShopItem(it), {primary:true, defer:true, id:'buy-'+it.id});
     sbtn(x+8+bw+gap, by, bw, 48, '装入', function(){
       if((meta.inv[it.id]|0)<=0){ Sound.deny(); showTouchToast('库存没有这件'); return; }
       if(meta.carry.filter(function(x){ return x===it.id; }).length>=(meta.inv[it.id]|0)){ Sound.hit(); return; }
@@ -4799,6 +4809,7 @@ function drawTouchShop(){
   scrollClip=null;
   ctx.restore();
   const gap=8, bw=(cssW-L-R-gap)/2, fy=cssH-B-52;
+  drawShopNotice(cssW/2,fy-16,13);
   sbtn(L, fy, bw, 52, '去船厂', function(){ Sound.click(); state='yard'; }, {id:'to-yard'});
   sbtn(L+bw+gap, fy, bw, 52, uiReturn==='playing'?'回到河上':'返回菜单', function(){ leaveStopUI(); }, {primary:true, id:'leave-shop'});
 }
@@ -5096,7 +5107,7 @@ function render(){
   screenButtons.length=0;
   scrollRect=null;
   scrollClip=null;
-  if(panelScrollKey!==state){ panelScrollKey=state; panelScroll=0; }
+  if(panelScrollKey!==state){ panelScrollKey=state; panelScroll=0; if(state!=='shop') shopNotice=null; }
   if(touchLayout){ renderTouch(); return; }
   layoutChoicePanel();
   ctx=mainCtx;
@@ -5213,7 +5224,7 @@ function loop(now){
   modelFrame++;
   Perf._frame=(Perf._frame|0)+1;
   const t0=performance.now();
-  try{const count=Math.max(1,Math.ceil(dt*60-1e-8));for(let i=0;i<count;i++)update(dt/count);render();syncCursor();}catch(e){console.error(e);}
+  try{const count=Math.max(1,Math.ceil(dt*60-1e-8));for(let i=0;i<count;i++)update(dt/count);render();}catch(e){console.error(e);}
   // Do at most one deferred model in the spare time of a frame.
   const foregroundWork=performance.now()-t0;
   if(foregroundWork<7&&modelJobs.length){try{warmOneModel();}catch(e){console.error(e);}}
@@ -5266,7 +5277,7 @@ window.__game={
   beginTutorial:()=>{ if(g) beginTutorial(g); else startGame({forceTutorial:true}); },
   finishTutorial, TUTORIAL_STEPS, noteTutorial, openChoice, layoutChoicePanel, CHOICES, CHOICE_DISTS,
   GAME_VERSION, RELEASE_NOTES, STAGES, stageAt, peekRun, continueRun, saveRun, clearRun, pickEnding, axisKey,
-  get mouse(){return {play:mousePlay, cursor:cv.style.cursor, steer:!!(g&&g.mouseSteer), mx:g&&g.mouseX}; },
+  get mouse(){return {play:mousePlay, cursor:getComputedStyle(cv).cursor, steer:!!(g&&g.mouseSteer), mx:g&&g.mouseX}; },
   get touchLayout(){return touchLayout;},
   get touch(){return {layout:touchLayout, buttons:screenButtons.map(function(b){return {x:b.x,y:b.y,w:b.w,h:b.h,id:b.id||'',label:b.label||''};}), play:{x:playRect.x,y:playRect.y,w:playRect.w,h:playRect.h}, safe:safeInsets, scroll:panelScroll};}
 };

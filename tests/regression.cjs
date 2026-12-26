@@ -130,6 +130,94 @@ await run('Desktop keeps mouse and keyboard controls in a narrow window with tou
   return {ok:true};
 },{viewport:{width:700,height:420}});
 
+await run('Mouse steering keeps the pointer visible',async p=>{
+  await start(p);
+  await p.mouse.move(700,350);
+  await get(p,()=>__step());
+  return get(p,()=>__game.mouse);
+});
+
+await run('Rival patrols spawn more often and combat keeps existing rocks',async p=>{
+  await start(p);
+  return get(p,()=>{
+    const a=__game,g=a.g,random=Math.random;
+    try{
+      g.boatSpawn=0;
+      Math.random=()=>0.14;
+      __step(2);
+    } finally { Math.random=random; }
+    const rival=g.boats.find(b=>b.type==='rival');
+    const interval=g.boatSpawn;
+    if(!rival) return {rival:false,interval};
+    rival.y=g.y-230;
+    const rock={type:'rock',lane:0,x:a.lanes[0],y:g.y-120,phase:0};
+    g.objs=[rock];
+    const rockY=rock.y;
+    __step(2);
+    const kept=g.inCombat&&g.objs.includes(rock)&&rock.y>rockY;
+    g.boats=[];
+    g.dist=a.CHOICE_DISTS[0]-70;
+    __step(2);
+    const fading=g.objs.includes(rock)&&rock.fade>0&&rock.fade<1;
+    __step(40);
+    return {rival:true,interval,kept,fading,removed:!g.objs.includes(rock)};
+  });
+});
+
+await run('River stops alternate every two thousand meters',async p=>{
+  await start(p);
+  return get(p,()=>{
+    const a=__game;
+    const visits=a.RIVER_STOPS.map(stop=>{
+      a.g.dist=stop.d;
+      a.tryEnterStop();
+      a.finishStopCg();
+      const entered=a.state===stop.type;
+      a.leaveStopUI();
+      a.tryEnterStop();
+      return {d:stop.d,type:stop.type,entered,visited:a.g.stopsDone[stop.id],reopened:a.state!=='playing'};
+    });
+    return {visits,ids:new Set(a.RIVER_STOPS.map(stop=>stop.id)).size};
+  });
+});
+
+for(const mobile of [false,true]){
+  await run(`${mobile?'Touch':'Desktop'} shop renders purchase and insufficient funds notices`,async p=>{
+    await start(p);
+    const button=await get(p,()=>{
+      const a=__game;
+      const canvas=document.querySelector('canvas');
+      const ctx=canvas.getContext('2d');
+      const fillText=ctx.fillText;
+      window.__shopText=[];
+      ctx.fillText=function(text,...args){ window.__shopText.push(text); return fillText.call(this,text,...args); };
+      a.meta.coins=50;
+      a.setState('shop');
+      __step(2);
+      if(a.touchLayout){
+        const buy=a.touch.buttons.find(b=>b.id==='buy-charm');
+        return {x:buy.x+buy.w/2,y:buy.y+buy.h/2};
+      }
+      const {x,y,s}=a.field;
+      const rect=canvas.getBoundingClientRect();
+      const viewScale=Math.min(rect.width/a.SW,rect.height/a.SH);
+      return {x:rect.left+(rect.width-a.SW*viewScale)/2+(x+605*s)*viewScale,
+              y:rect.top+(rect.height-a.SH*viewScale)/2+(y+214*s)*viewScale};
+    });
+    const click=()=>mobile?p.touchscreen.tap(button.x,button.y):p.mouse.click(button.x,button.y);
+    await click();
+    await get(p,()=>__step(2));
+    await click();
+    return get(p,()=>{
+      __step(2);
+      const a=__game;
+      return {coins:a.meta.coins,stock:a.meta.inv.charm,
+        bought:__shopText.includes('已购买护心符，可装入携带槽'),
+        denied:__shopText.includes('购买护心符还差 40 灯钱')};
+    });
+  },{mobile});
+}
+
 await browser.close();srv.close();fs.writeFileSync('test-results.json',JSON.stringify(tests,null,2));
 const expect=[
  d=>d.ok && d.after.state==='playing' && d.after.dist>d.still,
@@ -160,14 +248,19 @@ const expect=[
  d=>d.initial===3&&d.rapid===2&&d.second===1&&d.recharged===2,
  d=>d.coins===100&&d.hearts===2&&d.loss===0,
  d=>d.healed===2&&d.after===2&&d.max===4&&d.state==='playing'&&d.afterReturn===2,
- d=>d.dist===1234&&d.coins===207&&d.hearts===2&&d.grants.charm===1&&d.v==='1.3.1',
+ d=>d.dist===1234&&d.coins===207&&d.hearts===2&&d.grants.charm===1&&d.v==='1.3.2',
  d=>d.coins===220&&d.earned===220&&d.wins===1,
  d=>d.max<=25.001,
  d=>d.coins===101&&d.loss===4&&d.level===1&&d.floor===100&&d.remainingRisk===1,
  d=>d.left&&d.right&&d.aim&&d.charge&&d.retreat,
  d=>d.ok,
  d=>d.jitter===d.before.lane&&d.lane===d.before.lane+1&&d.waves===d.before.waves-1,
- d=>d.ok
+ d=>d.ok,
+ d=>d.play&&d.steer&&d.cursor==='pointer',
+ d=>d.rival&&d.interval<2.1&&d.kept&&d.fading&&d.removed,
+ d=>d.ids===14&&d.visits.length===14&&d.visits.every((s,i)=>s.d===(i+1)*2000&&s.type===(i%2?'yard':'shop')&&s.entered&&s.visited&&!s.reopened),
+ d=>d.coins===5&&d.stock===1&&d.bought&&d.denied,
+ d=>d.coins===5&&d.stock===1&&d.bought&&d.denied
 ];
 let failures=0;
 tests.forEach((t,i)=>{let pass=false;try{pass=!t.error&&!t.errors.length&&expect[i](t.data)}catch{};console.log((pass?'PASS ':'FAIL ')+t.name);if(!pass)failures++});
