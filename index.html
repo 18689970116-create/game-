@@ -60,7 +60,15 @@
     min-height: 48px;
     text-decoration: none;
   }
-  .brand { gap: 9px; font-size: 17px; font-weight: 750; white-space: nowrap; }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    gap: 9px;
+    font-size: 17px;
+    font-weight: 750;
+    white-space: nowrap;
+  }
   .brand-mark {
     display: grid;
     grid-template-columns: repeat(2, 5px);
@@ -212,7 +220,7 @@
 <body>
   <header class="site-header">
     <nav class="nav container" aria-label="站点导航">
-      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>游戏库</a>
+      <span class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>游戏库</span>
       <div class="nav-links">
         <a href="#games">游戏</a>
         <a href="#feedback">反馈</a>
