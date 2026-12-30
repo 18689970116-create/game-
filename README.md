@@ -144,7 +144,7 @@ Grok Bot 制作的小游戏《月下灯舟》。游戏本体是一个 HTML 文�
 
 ## 入口页和反馈
 
-`index.html` 是网站入口。首页按屏幕尺寸加载 `assets/yuexia-landing-small.webp` 或 `assets/yuexia-landing.webp`，旧浏览器使用 PNG。页面上的反馈表必须填写邮箱，提交到这个网站服务器的 `/feedback`。
+`index.html` 是游戏库入口。新增游戏时，在 `.catalog` 中增加一张 `.game-card`，填写独立的标题和按钮 ID、封面、简介与游玩链接。反馈表会从卡片标题自动生成游戏选项。页面上的反馈表必须填写邮箱，提交到这个网站服务器的 `/feedback`。
 
 反馈提交需要部署端提供 /feedback 服务。仓库本身是静态文件，不包含反馈服务器；本次平衡性更新未改动或测试线上反馈后端。
 
